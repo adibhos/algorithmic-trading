@@ -1,0 +1,78 @@
+# Data pipeline configuration. Every research run is defined by: code commit + this file + raw data.
+store_root: data_store          # git-ignored local Parquet store
+source: yahoo                   # yahoo (free, prototyping) | ibkr (needs TWS / IB Gateway)
+start: "2010-01-01"
+end: null                       # null = last completed NYSE session
+calendar: XNYS
+indices: [sp500, nasdaq100]
+extra_symbols: [SPY, QQQ]       # benchmarks / hedges, always ingested
+cleaning:
+  max_ffill_sessions: 3         # only bridge gaps this short
+  outlier_window: 63            # ~3 months trailing for robust return scale
+  outlier_z: 10.0               # robust z-score that counts as extreme
+  outlier_min_abs_return: 0.10  # ...and at least a 10% log move
+  reversal_fraction: 0.7        # spike that gives back >=70% next day = bad tick
+  stale_run_sessions: 5
+  split_tolerance: 0.02
+  min_coverage: 0.97
+
+filters:
+  min_price: 5.0
+  min_median_dollar_volume: 20000000   # $20M/day trailing median
+  liquidity_window: 63
+  min_history_sessions: 252            # one year before a name can be paired
+  min_window_coverage: 0.95
+
+ibkr:
+  host: 127.0.0.1
+  port: 7497                    # 7497 TWS paper | 7496 TWS live | 4002/4001 Gateway
+  client_id: 17                 # distinct from the live trading client
+  max_requests_per_window: 300   # daily bars are soft-throttled; lower if TWS reports error 162
+  window_seconds: 600
+  request_timeout: 120
+  volume_multiplier: 1.0
+
+# ---------------------------------------------------------------------------------------
+# Research / trading parameters. Rationale for each: docs/methodology.md
+# ---------------------------------------------------------------------------------------
+formation:                      # monthly pair selection (D-01..D-10)
+  lookback_sessions: 252
+  max_amihud_bps_per_million: 5.0   # stage 1b: price impact per $1M traded
+  amihud_window: 63
+  assumed_spread_bps: 3.0       # cost-model spread until live IBKR quotes are wired in
+  group_by: sector              # stage 2a: GICS sector from security_master
+  optics_min_samples: 2         # stage 2b
+  optics_xi: 0.05
+  fdr_alpha: 0.05               # stage 3a: Benjamini-Hochberg across all tested pairs
+  johansen_confidence: 0.95     # stage 3b
+  min_half_life: 2.0            # stage 4a (sessions)
+  max_half_life: 30.0
+  max_hurst: 0.45               # stage 4b
+  min_cost_coverage: 2.5        # stage 5: expected gross profit / round-trip cost
+  reference_notional: 10000
+  max_pairs: 20
+  max_pairs_per_group: 4
+  max_pairs_per_symbol: 1
+
+signals:                        # daily rules (D-11..D-14)
+  kalman_delta: 1.0e-5
+  kalman_obs_var: 1.0e-3
+  entry_z: 2.0
+  exit_z: 0.5
+  stop_z: 4.0
+  max_holding_half_lives: 3.0
+  cooldown_sessions: 5
+  rebalance_band: 0.15
+  breakdown_lookback: 5
+
+costs:                          # IBKR tiered US equities; verify current rates (D-15)
+  plan: tiered
+  slippage_bps: 2.0
+  borrow_rate_annual: 0.0025
+
+risk:                           # D-16..D-17
+  var_confidence: 0.99
+  var_window: 500
+  target_pair_daily_vol: 0.002
+  max_gross_leverage: 2.0
+  max_var_pct_of_capital: 0.02

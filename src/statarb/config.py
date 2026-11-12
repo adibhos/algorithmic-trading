@@ -1,0 +1,193 @@
+"""Typed pipeline configuration.
+
+All tunable behaviour lives in ``config/pipeline.yaml`` so that a research run is
+fully described by (code version, config file, raw data snapshot). Dataclasses give
+us defaults, type hints and immutability without an extra dependency.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, fields, is_dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass(frozen=True)
+class CleaningConfig:
+    """Thresholds used by :mod:`statarb.data.cleaning`."""
+
+    # Only gaps of at most this many consecutive sessions are forward-filled.
+    # Longer gaps stay NaN: inventing a week of flat prices would fake low volatility
+    # and distort spread statistics.
+    max_ffill_sessions: int = 3
+    # Trailing window (sessions) for the robust return-scale estimate.
+    outlier_window: int = 63
+    # Robust z-score (median/MAD) above which a return is "extreme".
+    outlier_z: float = 10.0
+    # Extreme moves smaller than this absolute log return are ignored (stops quiet,
+    # low-volatility names from being flagged for ordinary 3% days).
+    outlier_min_abs_return: float = 0.10
+    # A spike is a bad tick if the next return gives back at least this fraction of it.
+    reversal_fraction: float = 0.7
+    # Run length of unchanged price with zero volume that counts as stale.
+    stale_run_sessions: int = 5
+    # Relative tolerance when matching a price jump to a split ratio.
+    split_tolerance: float = 0.02
+    # Minimum fraction of expected sessions with a genuine observation.
+    min_coverage: float = 0.97
+
+
+@dataclass(frozen=True)
+class FilterConfig:
+    """Point-in-time tradability filters used when building research panels."""
+
+    min_price: float = 5.0
+    min_median_dollar_volume: float = 20_000_000.0
+    liquidity_window: int = 63
+    # Sessions of clean history required before a name may enter a pair formation window.
+    min_history_sessions: int = 252
+    # Fraction of the trailing liquidity window that must hold real (non-filled) prices.
+    min_window_coverage: float = 0.95
+
+
+@dataclass(frozen=True)
+class IBKRConfig:
+    host: str = "127.0.0.1"
+    port: int = 7497  # 7497 = TWS paper, 7496 = TWS live, 4002/4001 = IB Gateway
+    client_id: int = 17  # keep distinct from the live bot's client id
+    # IBKR's hard limit of 60 requests / 10 min applies to bars of 30 s or less; daily bars
+    # are only soft-throttled. 2 requests per symbol -> ~650 symbols in ~45 min at this rate.
+    # Lower it if TWS reports pacing violations (error 162).
+    max_requests_per_window: int = 300
+    window_seconds: float = 600.0
+    request_timeout: float = 120.0
+    # Multiply IB bar volume by this. Verify against a second source for your API version.
+    volume_multiplier: float = 1.0
+
+
+@dataclass(frozen=True)
+class FormationConfig:
+    """Monthly pair-selection funnel (see docs/methodology.md, stages 1-5)."""
+
+    lookback_sessions: int = 252
+    # Stage 1 - tradability (on top of FilterConfig's point-in-time eligibility)
+    # Amihud price impact: bps of price move per $1M traded (trailing mean). Large caps ~0.1-1.
+    max_amihud_bps_per_million: float = 5.0
+    amihud_window: int = 63
+    # Bid-ask spread assumed by the cost model (daily OHLC estimators proved unreliable for
+    # large caps, see docs/methodology.md D-03). Replace with live IBKR quotes when trading.
+    assumed_spread_bps: float = 3.0
+    # Stage 2 - grouping
+    group_by: str = "sector"            # security_master column used as the economic grouping
+    optics_min_samples: int = 2         # 2 so that natural duos (KO/PEP) can form a cluster
+    optics_xi: float = 0.05
+    # Stage 3 - cointegration
+    fdr_alpha: float = 0.05             # Benjamini-Hochberg false-discovery rate across all tested pairs
+    johansen_confidence: float = 0.95   # 0.90 | 0.95 | 0.99
+    # Stage 4 - mean-reversion quality
+    min_half_life: float = 2.0          # sessions
+    max_half_life: float = 30.0
+    max_hurst: float = 0.45
+    # Stage 5 - economics
+    min_cost_coverage: float = 2.5      # expected gross profit per round trip / expected cost
+    reference_notional: float = 10_000.0  # $ per leg used for the cost test
+    # Selection
+    max_pairs: int = 20
+    max_pairs_per_group: int = 4
+    max_pairs_per_symbol: int = 1
+
+
+@dataclass(frozen=True)
+class SignalConfig:
+    """Daily trading rules. Hysteresis between entry and exit limits churn."""
+
+    kalman_delta: float = 1e-5          # hedge-ratio adaptation speed (tuned in walk-forward only)
+    kalman_obs_var: float = 1e-3
+    entry_z: float = 2.0
+    exit_z: float = 0.5
+    stop_z: float = 4.0
+    max_holding_half_lives: float = 3.0  # time stop = this x pair half-life
+    cooldown_sessions: int = 5
+    rebalance_band: float = 0.15        # re-hedge only if |beta_kalman - beta_held| / |beta_held| exceeds this
+    breakdown_lookback: int = 5         # block entries this many sessions after a large-move flag
+
+
+@dataclass(frozen=True)
+class CostConfig:
+    """IBKR US-equity cost model. Verify current rates at interactivebrokers.com/pricing."""
+
+    plan: str = "tiered"                # tiered | fixed
+    tiered_per_share: float = 0.0035
+    tiered_min: float = 0.35
+    fixed_per_share: float = 0.005
+    fixed_min: float = 1.00
+    max_pct_of_value: float = 0.01
+    exchange_per_share: float = 0.0030  # tiered only; removing liquidity, varies by venue
+    clearing_per_share: float = 0.0002  # tiered only
+    finra_taf_per_share: float = 0.000166  # sells only
+    finra_taf_max: float = 8.30
+    sec_fee_rate: float = 0.0000278     # sells only, x trade value
+    slippage_bps: float = 2.0           # per side, on top of half the bid-ask spread
+    borrow_rate_annual: float = 0.0025  # general-collateral default; hard-to-borrow names cost far more
+
+
+@dataclass(frozen=True)
+class RiskConfig:
+    var_confidence: float = 0.99
+    var_window: int = 500
+    target_pair_daily_vol: float = 0.002  # of capital, per pair
+    max_gross_leverage: float = 2.0
+    max_var_pct_of_capital: float = 0.02
+
+
+@dataclass(frozen=True)
+class PipelineConfig:
+    store_root: Path = Path("data_store")
+    source: str = "yahoo"
+    start: str = "2010-01-01"
+    end: str | None = None  # None = last completed session
+    calendar: str = "XNYS"
+    indices: tuple[str, ...] = ("sp500", "nasdaq100")
+    # Always ingested regardless of index membership (benchmarks / hedges).
+    extra_symbols: tuple[str, ...] = ("SPY", "QQQ")
+    cleaning: CleaningConfig = field(default_factory=CleaningConfig)
+    filters: FilterConfig = field(default_factory=FilterConfig)
+    ibkr: IBKRConfig = field(default_factory=IBKRConfig)
+    formation: FormationConfig = field(default_factory=FormationConfig)
+    signals: SignalConfig = field(default_factory=SignalConfig)
+    costs: CostConfig = field(default_factory=CostConfig)
+    risk: RiskConfig = field(default_factory=RiskConfig)
+
+
+def _build(cls: type, data: dict[str, Any] | None) -> Any:
+    """Recursively build a (frozen) dataclass from a plain dict, rejecting unknown keys."""
+    data = dict(data or {})
+    known = {f.name: f for f in fields(cls)}
+    unknown = set(data) - set(known)
+    if unknown:
+        raise ValueError(f"Unknown {cls.__name__} keys: {sorted(unknown)}")
+    kwargs: dict[str, Any] = {}
+    for name, value in data.items():
+        f = known[name]
+        default = f.default_factory() if callable(f.default_factory) else f.default  # type: ignore[misc]
+        if is_dataclass(default):
+            kwargs[name] = _build(type(default), value)
+        elif isinstance(default, tuple):
+            kwargs[name] = tuple(value)
+        elif isinstance(default, Path):
+            kwargs[name] = Path(value)
+        else:
+            kwargs[name] = value
+    return cls(**kwargs)
+
+
+def load_config(path: str | Path | None = None) -> PipelineConfig:
+    """Load a :class:`PipelineConfig` from YAML. Missing file/keys fall back to defaults."""
+    if path is None:
+        return PipelineConfig()
+    path = Path(path)
+    with path.open("r", encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh) or {}
+    return _build(PipelineConfig, raw)

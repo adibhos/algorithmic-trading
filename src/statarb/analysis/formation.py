@@ -1,0 +1,164 @@
+"""Monthly pair formation: run the five-stage funnel as of one date.
+
+Uses only data up to and including ``as_of`` (the formation window), so the pairs it
+returns can be traded from the next session on. In the walk-forward backtest this is
+called once per re-formation date.
+
+Every evaluated pair is kept in the output with the stage it failed at, so the funnel
+is auditable ("why was KO/PEP dropped this month?").
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from statarb.config import PipelineConfig
+from statarb.data.panel import PricePanel
+from statarb.trading.costs import expected_gross_profit, pair_round_trip_cost
+
+from .clustering import candidate_pairs, cluster_within_groups, market_residual_returns
+from .cointegration import benjamini_hochberg, engle_granger, johansen_confirms
+from .liquidity import amihud_bps_per_million
+from .mean_reversion import half_life, hurst_exponent
+
+log = logging.getLogger(__name__)
+MARKET_SYMBOL = "SPY"
+
+
+@dataclass
+class FormationResult:
+    as_of: pd.Timestamp
+    funnel: pd.DataFrame     # stage -> count surviving
+    pairs: pd.DataFrame      # every tested pair with all statistics and the stage it failed
+    selected: pd.DataFrame   # the pairs to trade until the next formation date
+
+
+def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestamp,
+                  cfg: PipelineConfig) -> FormationResult:
+    fc, sc = cfg.formation, cfg.signals
+    dates = panel.adj_close.index
+    as_of = dates[dates <= pd.Timestamp(as_of)][-1]
+    end = dates.get_loc(as_of)
+    window = dates[max(0, end - fc.lookback_sessions + 1): end + 1]
+    w = panel.window(window[0], window[-1])
+    funnel: list[tuple[str, int]] = []
+
+    # Stage 1: tradability --------------------------------------------------------------
+    eligible = panel.eligible.loc[as_of]
+    names = eligible.index[eligible.to_numpy(bool)]
+    funnel.append(("1a eligible (price, $volume, history, membership)", len(names)))
+    impact = amihud_bps_per_million(w.log_returns[names], w.dollar_volume[names], fc.amihud_window,
+                                    w.genuine[names]).iloc[-1]
+    coverage = w.adj_close[names].notna().mean()
+    tradable = [s for s in names if impact.get(s, np.nan) <= fc.max_amihud_bps_per_million and coverage[s] >= 0.95]
+    funnel.append((f"1b price impact <= {fc.max_amihud_bps_per_million:g} bps per $1M", len(tradable)))
+    est_spread = pd.Series(fc.assumed_spread_bps, index=names)
+
+    # Stage 2: grouping -----------------------------------------------------------------
+    rets = w.log_returns[tradable].iloc[1:]
+    market = (w.log_returns[MARKET_SYMBOL].iloc[1:] if MARKET_SYMBOL in w.log_returns
+              else rets.mean(axis=1))
+    resid = market_residual_returns(rets, market)
+    labels = cluster_within_groups(resid, groups, fc.optics_min_samples, fc.optics_xi)
+    funnel.append(("2a names with a sector", int(groups.reindex(tradable).notna().sum())))
+    funnel.append(("2b names in an OPTICS cluster", int((labels != "noise").sum())))
+    candidates = candidate_pairs(labels)
+    funnel.append(("2c candidate pairs", len(candidates)))
+
+    # Stage 3: cointegration ------------------------------------------------------------
+    logp = np.log(w.adj_close)
+    rows = []
+    for a, b in candidates:
+        pair = logp[[a, b]].dropna()
+        row: dict[str, object] = {"a": a, "b": b, "cluster": labels[a], "failed_stage": ""}
+        if len(pair) < 0.9 * len(window):
+            row["failed_stage"] = "3 insufficient overlap"
+            rows.append(row)
+            continue
+        eg = engle_granger(pair[a], pair[b])
+        y, x = (a, b) if eg.dependent == "y" else (b, a)
+        row.update(y=y, x=x, eg_pvalue=eg.pvalue, eg_p_ab=eg.pvalue_yx, eg_p_ba=eg.pvalue_xy,
+                   beta=eg.beta, alpha=eg.alpha)
+        rows.append(row)
+    stat_columns = ["y", "x", "eg_pvalue", "eg_p_ab", "eg_p_ba", "beta", "alpha", "johansen_stat", "johansen_crit",
+                    "johansen_pass", "half_life", "hurst", "spread_std", "expected_profit", "round_trip_cost",
+                    "cost_coverage"]
+    pairs = pd.DataFrame(rows, columns=["a", "b", "cluster", "failed_stage", *stat_columns])
+    for col in stat_columns[2:]:
+        pairs[col] = pairs[col].astype("float64")
+    pairs["johansen_pass"] = pairs["johansen_pass"].astype("object")
+    if pairs.empty:
+        pairs["selected"] = pd.Series(dtype=bool)
+        return FormationResult(as_of, pd.DataFrame(funnel, columns=["stage", "count"]), pairs, pairs)
+
+    tested = pairs["eg_pvalue"].notna()
+    fdr = benjamini_hochberg(pairs.loc[tested, "eg_pvalue"], fc.fdr_alpha).reindex(pairs.index, fill_value=False)
+    pairs["fdr_pass"] = fdr
+    pairs.loc[tested & ~fdr, "failed_stage"] = "3a Engle-Granger (FDR)"
+    funnel.append((f"3a Engle-Granger both orders, FDR {fc.fdr_alpha:g}", int(fdr.sum())))
+
+    for i in pairs.index[fdr]:
+        y, x = pairs.at[i, "y"], pairs.at[i, "x"]
+        pair = logp[[y, x]].dropna()
+        ok, stat, crit = johansen_confirms(pair[y], pair[x], fc.johansen_confidence)
+        pairs.loc[i, ["johansen_stat", "johansen_crit", "johansen_pass"]] = [stat, crit, ok]
+        if not ok:
+            pairs.at[i, "failed_stage"] = "3b Johansen"
+    alive = pairs["failed_stage"] == ""
+    funnel.append(("3b Johansen confirms", int(alive.sum())))
+
+    # Stage 4: mean-reversion quality ---------------------------------------------------
+    for i in pairs.index[alive]:
+        y, x = pairs.at[i, "y"], pairs.at[i, "x"]
+        spread = (logp[y] - pairs.at[i, "beta"] * logp[x] - pairs.at[i, "alpha"]).dropna()
+        hl, h = half_life(spread), hurst_exponent(spread)
+        pairs.loc[i, ["half_life", "hurst", "spread_std"]] = [hl, h, float(spread.std())]
+        if not (fc.min_half_life <= hl <= fc.max_half_life):
+            pairs.at[i, "failed_stage"] = "4a half-life"
+        elif not h < fc.max_hurst:
+            pairs.at[i, "failed_stage"] = "4b Hurst"
+    alive = pairs["failed_stage"] == ""
+    funnel.append((f"4a half-life in [{fc.min_half_life:g}, {fc.max_half_life:g}]",
+                   int((alive | (pairs["failed_stage"] == "4b Hurst")).sum())))
+    funnel.append((f"4b Hurst < {fc.max_hurst:g}", int(alive.sum())))
+
+    # Stage 5: economics ----------------------------------------------------------------
+    for i in pairs.index[alive]:
+        y, x = pairs.at[i, "y"], pairs.at[i, "x"]
+        profit = expected_gross_profit(fc.reference_notional, pairs.at[i, "spread_std"], sc.entry_z, sc.exit_z)
+        # OU decay from entry_z to exit_z takes log2(entry/exit) half-lives on average.
+        expected_holding = pairs.at[i, "half_life"] * np.log2(sc.entry_z / max(sc.exit_z, 0.1))
+        cost = pair_round_trip_cost(
+            fc.reference_notional, pairs.at[i, "beta"], panel.close.at[as_of, y], panel.close.at[as_of, x],
+            est_spread[y], est_spread[x], holding_days=expected_holding, cfg=cfg.costs)
+        pairs.loc[i, ["expected_profit", "round_trip_cost", "cost_coverage"]] = [profit, cost, profit / cost]
+        if profit / cost < fc.min_cost_coverage:
+            pairs.at[i, "failed_stage"] = "5 cost coverage"
+    alive = pairs["failed_stage"] == ""
+    funnel.append((f"5 profit/cost >= {fc.min_cost_coverage:g}", int(alive.sum())))
+
+    # Selection with concentration limits ----------------------------------------------
+    pairs["selected"] = False
+    per_group: dict[str, int] = {}
+    per_symbol: dict[str, int] = {}
+    for i in pairs[alive].sort_values("cost_coverage", ascending=False).index:
+        y, x, g = pairs.at[i, "y"], pairs.at[i, "x"], str(pairs.at[i, "cluster"]).split(":")[0]
+        if (per_group.get(g, 0) >= fc.max_pairs_per_group or per_symbol.get(y, 0) >= fc.max_pairs_per_symbol
+                or per_symbol.get(x, 0) >= fc.max_pairs_per_symbol):
+            continue
+        pairs.at[i, "selected"] = True
+        per_group[g] = per_group.get(g, 0) + 1
+        per_symbol[y] = per_symbol.get(y, 0) + 1
+        per_symbol[x] = per_symbol.get(x, 0) + 1
+        if int(pairs["selected"].sum()) >= fc.max_pairs:
+            break
+    funnel.append(("selected (concentration limits)", int(pairs["selected"].sum())))
+
+    pairs.insert(0, "as_of", as_of)
+    selected = pairs[pairs["selected"]].reset_index(drop=True)
+    log.info("formation %s: %d candidates -> %d selected", as_of.date(), len(candidates), len(selected))
+    return FormationResult(as_of, pd.DataFrame(funnel, columns=["stage", "count"]), pairs, selected)

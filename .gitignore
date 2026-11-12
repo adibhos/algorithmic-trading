@@ -1,4 +1,14 @@
 .venv/
 __pycache__/
 *.pyc
-config/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Local secrets / account settings (pipeline.yaml is safe to commit)
+config/settings.yaml
+config/*.local.yaml
+.env
+
+# Generated market data store (rebuild with `statarb run`)
+data_store/
