@@ -17,12 +17,12 @@ import numpy as np
 import pandas as pd
 
 from statarb.config import PipelineConfig
+from statarb.data.cleaning import run_lengths
 from statarb.data.panel import PricePanel
 from statarb.trading.costs import expected_gross_profit, pair_round_trip_cost
 
 from .clustering import candidate_pairs, cluster_within_groups, market_residual_returns
 from .cointegration import benjamini_hochberg, engle_granger, johansen_confirms
-from .liquidity import amihud_bps_per_million
 from .mean_reversion import half_life, hurst_exponent
 
 log = logging.getLogger(__name__)
@@ -51,11 +51,12 @@ def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestam
     eligible = panel.eligible.loc[as_of]
     names = eligible.index[eligible.to_numpy(bool)]
     funnel.append(("1a eligible (price, $volume, history, membership)", len(names)))
-    impact = amihud_bps_per_million(w.log_returns[names], w.dollar_volume[names], fc.amihud_window,
-                                    w.genuine[names]).iloc[-1]
-    coverage = w.adj_close[names].notna().mean()
-    tradable = [s for s in names if impact.get(s, np.nan) <= fc.max_amihud_bps_per_million and coverage[s] >= 0.95]
-    funnel.append((f"1b price impact <= {fc.max_amihud_bps_per_million:g} bps per $1M", len(tradable)))
+    coverage = w.genuine[names].mean()
+    longest_gap = (~w.genuine[names]).apply(lambda col: int(run_lengths(col).max()) if len(col) else 0)
+    tradable = [s for s in names
+                if coverage[s] >= fc.min_formation_coverage and longest_gap[s] <= fc.max_formation_gap]
+    funnel.append((f"1b >= {fc.min_formation_coverage:.0%} genuine prices, no gap > {fc.max_formation_gap}",
+                   len(tradable)))
     est_spread = pd.Series(fc.assumed_spread_bps, index=names)
 
     # Stage 2: grouping -----------------------------------------------------------------
@@ -63,14 +64,14 @@ def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestam
     market = (w.log_returns[MARKET_SYMBOL].iloc[1:] if MARKET_SYMBOL in w.log_returns
               else rets.mean(axis=1))
     resid = market_residual_returns(rets, market)
-    labels = cluster_within_groups(resid, groups, fc.optics_min_samples, fc.optics_xi)
+    labels = cluster_within_groups(resid, groups, fc.optics_min_samples, fc.optics_xi, fc.optics_max_eps)
     funnel.append(("2a names with a sector", int(groups.reindex(tradable).notna().sum())))
     funnel.append(("2b names in an OPTICS cluster", int((labels != "noise").sum())))
     candidates = candidate_pairs(labels)
     funnel.append(("2c candidate pairs", len(candidates)))
 
     # Stage 3: cointegration ------------------------------------------------------------
-    logp = np.log(w.adj_close)
+    logp = np.log(w.genuine_prices())  # statistics never see filled prices
     rows = []
     for a, b in candidates:
         pair = logp[[a, b]].dropna()

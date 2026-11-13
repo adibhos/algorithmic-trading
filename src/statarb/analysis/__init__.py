@@ -1,6 +1,6 @@
 """Pair formation (run monthly): a funnel of stages, each with a primary test and a confirmation.
 
-    1 tradability   liquidity rules (data.panel)      + Amihud price impact       (liquidity)
+    1 tradability   price, $volume, history, member   + formation-window coverage (data.panel)
     2 grouping      economic sector                    + OPTICS on residual corr   (clustering)
     3 cointegration Engle-Granger, both orders + FDR   + Johansen trace test        (cointegration)
     4 reversion     half-life in range                 + Hurst exponent < 0.5       (mean_reversion)

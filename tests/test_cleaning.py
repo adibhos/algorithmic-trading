@@ -116,3 +116,14 @@ def test_robust_zscore_uses_only_past_data():
     r_mut.iloc[200:] = 5.0  # changing the future must not change past scores
     z_mut = robust_zscore(r_mut, 63)
     pd.testing.assert_series_equal(z_full.iloc[:200], z_mut.iloc[:200])
+
+
+def test_unconfirmed_split_like_jump_stays_a_large_move(bars, sessions):
+    # A real +50% earnings day (AMD 2016-04-22, ARM 2024-02-08) looks like a 3:2 ratio.
+    jumped = bars.copy()
+    day = jumped.index[300]
+    jumped.loc[day:, ["open", "high", "low", "close", "adj_close"]] *= 1.5
+    clean, report = clean_daily_bars(jumped, sessions, CFG)
+    assert clean.loc[day, "flag_split_suspect"]
+    assert clean.loc[day, "flag_large_move"]  # still blocks new entries in the signal layer
+    assert report.passed

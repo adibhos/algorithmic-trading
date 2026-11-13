@@ -67,15 +67,20 @@ class QualityReport:
     coverage: float = 0.0
     passed: bool = False
     issues: list[str] = field(default_factory=list)
+    # Set by the validation ladder (pipeline.clean_symbol)
+    status: str = ""                                         # ok | repaired | quarantined
+    repairs: list[str] = field(default_factory=list)
+    violations: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, object]:
         d = asdict(self)
-        d["issues"] = "; ".join(self.issues)
+        for key in ("issues", "repairs", "violations"):
+            d[key] = "; ".join(getattr(self, key))
         return d
 
 
 # -- helpers ------------------------------------------------------------------------------
-def _run_lengths(mask: pd.Series) -> pd.Series:
+def run_lengths(mask: pd.Series) -> pd.Series:
     """Length of the run of True values each True element belongs to (0 where False)."""
     m = mask.to_numpy(dtype=bool)
     if m.size == 0:
@@ -97,6 +102,14 @@ def robust_zscore(returns: pd.Series, window: int) -> pd.Series:
     mad = (past - med).abs().rolling(window, min_periods=min_periods).median()
     scale = (1.4826 * mad).clip(lower=1e-4)
     return (returns - med) / scale
+
+
+def unadjusted_split(prices: pd.Series, split_ratio: pd.Series, max_move: float) -> pd.Series:
+    """Days the vendor reports a split of k and ``prices`` falls by ~1/k: history was not adjusted."""
+    k = split_ratio.where(split_ratio != 1.0)
+    dist = (np.log(prices / prices.shift(1)) + np.log(k)).abs()
+    limit = np.minimum(max_move, 0.5 * np.log(k).abs())
+    return (dist <= limit).fillna(False).astype(bool)
 
 
 def _matches_split(ratio: pd.Series, tol: float) -> pd.Series:
@@ -171,10 +184,14 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
     # 5. Split-adjustment failures: an adjusted series should never jump by a split ratio.
     ratio = df["adj_close"] / df["adj_close"].shift(1)
     split_suspect = _matches_split(ratio, config.split_tolerance) & ~bad_tick & ~after_tick
-    # Confirmed if the vendor's own split column says a split happened that day.
-    confirmed = split_suspect & (df["split_ratio"] != 1.0)
+    # Confirmed if the vendor's own split column reports a split that day and the price fell
+    # by that ratio. Unconfirmed suspects are usually real +-50% news moves (AMD 2016-04-22,
+    # DG 2024-08-29), so they stay flagged as large moves for the signal layer.
+    confirmed = (unadjusted_split(df["adj_close"], df["split_ratio"], config.split_max_move)
+                 | unadjusted_split(df["close"], df["split_ratio"], config.split_max_move))
+    split_suspect |= confirmed
     report.split_suspects = int(split_suspect.sum())
-    report.large_moves = int((large_move & ~split_suspect).sum())
+    report.large_moves = int((large_move & ~confirmed).sum())
 
     observed_index = df.index
     df.loc[bad_tick, price_cols] = np.nan
@@ -186,7 +203,7 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
     report.expected_sessions = len(span)
 
     missing = df["adj_close"].isna()
-    gap_len = _run_lengths(missing)
+    gap_len = run_lengths(missing)
     fillable = missing & (gap_len <= config.max_ffill_sessions)
     for col in ("close", "adj_close"):
         df[col] = df[col].where(~fillable, df[col].ffill())
@@ -201,7 +218,7 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
 
     # 7. Stale prices ------------------------------------------------------------------------
     unchanged = (df["adj_close"].diff() == 0) & (df["volume"].fillna(0) == 0) & ~fillable
-    stale = _run_lengths(unchanged) >= config.stale_run_sessions
+    stale = run_lengths(unchanged) >= config.stale_run_sessions
     report.stale = int(stale.sum())
 
     # 8. Derived columns ---------------------------------------------------------------------
@@ -217,7 +234,7 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
 
     df["flag_filled"] = fillable.astype(bool)
     df["flag_bad_tick"] = _aligned(bad_tick)
-    df["flag_large_move"] = _aligned(large_move & ~split_suspect)
+    df["flag_large_move"] = _aligned(large_move & ~confirmed)
     df["flag_split_suspect"] = _aligned(split_suspect)
     df["flag_ohlc_repaired"] = _aligned(repaired)
     df["flag_stale"] = stale.astype(bool)
@@ -228,7 +245,7 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
     report.observed_sessions = int(genuine.sum())
     report.coverage = report.observed_sessions / max(report.expected_sessions, 1)
     if report.coverage < config.min_coverage:
-        report.issues.append(f"coverage {report.coverage:.1%} < {config.min_coverage:.0%}")
+        report.issues.append(f"coverage {report.coverage:.1%} < {config.min_coverage:.0%} (warning)")
     if confirmed.any():
         report.issues.append(f"{int(confirmed.sum())} unadjusted split(s) confirmed by vendor split column")
     elif report.split_suspects:
@@ -237,7 +254,7 @@ def clean_daily_bars(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: Clea
         report.issues.append(f"{report.duplicates} duplicate dates")
     if report.missing_after_fill:
         report.issues.append(f"{report.missing_after_fill} sessions in gaps > {config.max_ffill_sessions}")
-    report.passed = report.coverage >= config.min_coverage and not confirmed.any()
+    report.passed = not confirmed.any()
     return df, report
 
 

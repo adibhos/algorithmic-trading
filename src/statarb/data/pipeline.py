@@ -16,9 +16,11 @@ import pandas as pd
 from statarb.config import PipelineConfig
 
 from .calendar import last_completed_session, trading_sessions
-from .cleaning import clean_daily_bars
+from .cleaning import QualityReport, clean_daily_bars
+from .repair import repair_raw
 from .sources import DataSourceError, PriceSource
 from .store import DataStore
+from .validation import DataValidationError, assert_valid
 
 log = logging.getLogger(__name__)
 
@@ -115,6 +117,43 @@ def market_proxy(store: DataStore, source_name: str) -> pd.Series | None:
     return np.exp(median.cumsum()).rename("market_proxy")
 
 
+def clean_symbol(raw: pd.DataFrame, sessions: pd.DatetimeIndex, config: PipelineConfig, symbol: str = "",
+                 market: pd.Series | None = None) -> tuple[pd.DataFrame, QualityReport]:
+    """Clean, validate, and escalate: the validation ladder for one symbol.
+
+    1. Standard clean, then validate the result against every rule (validation.py).
+    2. If only *data* rules fail (vendor problems with a verifiable fix), repair a copy of
+       the raw bars (repair.py), clean again and validate again.
+    3. Anything still failing, any *invariant* failure (a cleaner bug), or any unexpected
+       exception -> ``quarantined``: written for inspection, excluded from research panels.
+    """
+    cc = config.cleaning
+    df, report = clean_daily_bars(raw, sessions, cc, symbol=symbol, market=market)
+    try:
+        assert_valid(df, sessions, cc, symbol)
+        report.status = "ok"
+        return df, report
+    except DataValidationError as first:
+        if not first.only_data:
+            report.status = "quarantined"
+            report.violations = [str(v) for v in first.violations]
+            log.error("validation invariant broken for %s (cleaner bug?): %s", symbol, first)
+            return df, report
+        repaired, notes = repair_raw(raw, first.violations, cc)
+
+    df, report = clean_daily_bars(repaired, sessions, cc, symbol=symbol, market=market)
+    report.repairs = notes
+    try:
+        assert_valid(df, sessions, cc, symbol)
+        report.status = "repaired"
+        log.info("repaired %s: %s", symbol, "; ".join(notes))
+    except DataValidationError as second:
+        report.status = "quarantined"
+        report.violations = [str(v) for v in second.violations]
+        log.warning("quarantined %s after repair: %s", symbol, second)
+    return df, report
+
+
 def clean(store: DataStore, source_name: str, symbols: Iterable[str] | None, config: PipelineConfig) -> pd.DataFrame:
     symbols = list(symbols) if symbols is not None else store.list_symbols("raw", source_name)
     sessions = trading_sessions(config.start, resolve_end(config), config.calendar)
@@ -126,16 +165,22 @@ def clean(store: DataStore, source_name: str, symbols: Iterable[str] | None, con
         raw = store.read_raw(source_name, sym)
         if raw is None or raw.empty:
             continue
-        clean_df, report = clean_daily_bars(raw, sessions, config.cleaning, symbol=sym, market=market)
+        try:
+            clean_df, report = clean_symbol(raw, sessions, config, sym, market)
+        except Exception as exc:  # noqa: BLE001 - one bad symbol must not stop a 650-symbol run
+            log.exception("cleaning crashed for %s", sym)
+            store.record_failure("clean", source_name, sym, f"quarantined: {type(exc).__name__}: {exc}")
+            reports.append(QualityReport(symbol=sym, status="quarantined",
+                                         violations=[f"exception {type(exc).__name__}: {exc}"]).to_dict())
+            continue
         if not clean_df.empty:
-            store.write_clean(sym, clean_df, source=source_name,
-                              status="ok" if report.passed else "qc_failed",
-                              message=report.to_dict()["issues"])  # type: ignore[arg-type]
+            row = report.to_dict()
+            message = "; ".join(str(row[k]) for k in ("issues", "repairs", "violations") if row[k])
+            store.write_clean(sym, clean_df, source=source_name, status=report.status, message=message)
         reports.append(report.to_dict())
-        if not report.passed:
-            log.warning("QC failed %-6s %s", sym, "; ".join(report.issues))
     qc = pd.DataFrame(reports)
     if not qc.empty:
         store.write_reference("quality_report", qc)
-        log.info("cleaned %d symbols: %d passed QC", len(qc), int(qc["passed"].sum()))
+        counts = qc["status"].value_counts().to_dict()
+        log.info("cleaned %d symbols: %s", len(qc), ", ".join(f"{k} {v}" for k, v in counts.items()))
     return qc

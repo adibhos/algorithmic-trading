@@ -19,6 +19,9 @@ flowchart TD
         ING["pipeline.ingest<br/>incremental fetch, 14-day overlap,<br/>full reload if adjustments changed"]
         RAW[("raw/ Parquet<br/>exactly what the vendor sent")]
         CLN["cleaning.py<br/>exchange calendar · gaps ≤3 filled<br/>bad ticks vs market · split check · stale<br/>→ per-row flags + QC report"]
+        VAL{"validation.py<br/>re-check rules V01-V10"}
+        REP["repair.py<br/>R1 split back-adjust<br/>R2 dividend-factor rebuild"]
+        QUAR[("quarantined<br/>excluded from panels")]
         CLEAN[("clean/ Parquet")]
         PANEL["panel.py · PricePanel<br/>dates × symbols: prices, returns, $volume<br/>eligibility lagged 1 day (D-02)"]
     end
@@ -26,12 +29,15 @@ flowchart TD
     WIKI --> UNI
     YF --> ING
     IBH -.-> ING
-    ING --> RAW --> CLN --> CLEAN --> PANEL
+    ING --> RAW --> CLN --> VAL
+    VAL -- "pass" --> CLEAN --> PANEL
+    VAL -- "vendor problem, fixable" --> REP --> CLN
+    VAL -- "invariant broken / still failing" --> QUAR
     UNI -- "point-in-time membership" --> PANEL
 
     %% ---------------- formation ----------------
     subgraph FORM["statarb.analysis · monthly formation (D-01)"]
-        S1["Stage 1 Tradability<br/>price ≥ $5, $vol ≥ $20M, 1y history, member<br/>+ Amihud impact ≤ 5 bps / $1M (D-03)"]
+        S1["Stage 1 Tradability<br/>price ≥ $10, median $vol ≥ $50M, 1y history, member (D-02)<br/>+ ≥95% genuine prices in window (D-03)"]
         S2["Stage 2 Grouping<br/>residual returns rᵢ − βᵢ·r_SPY (D-04)<br/>GICS sector → OPTICS on √(2(1−ρ)) (D-05)"]
         S3["Stage 3 Cointegration<br/>Engle-Granger both orders, p = max (D-06)<br/>Benjamini-Hochberg FDR 5% (D-08)<br/>+ Johansen trace (D-09)"]
         S4["Stage 4 Reversion quality<br/>half-life 2-30 sessions<br/>+ Hurst < 0.45 (D-10)"]
@@ -80,8 +86,9 @@ flowchart TD
 | Step | Input | Calculation | Output | Used by |
 |---|---|---|---|---|
 | Ingest | Vendor API, one request per symbol | Incremental fetch; reload history if the vendor revised adjustments | `raw/` | Cleaning |
-| Clean | `raw/` | Calendar alignment, gap fill, bad-tick and split detection, stale flag | `clean/` + QC report | Panel |
-| Panel | `clean/` + membership | Wide matrices; eligibility uses data up to *t−1* | `PricePanel` | Formation, daily loop |
+| Clean | `raw/` | Calendar alignment, gap fill, bad-tick and split detection, stale flag | Clean frame + QC report | Validation |
+| Validate | Clean frame | Re-check rules V01–V10; repair R1/R2 and re-clean once; else quarantine | `clean/` with status ok / repaired / quarantined | Panel |
+| Panel | `clean/` + membership | Wide matrices; returns only between genuine prices; eligibility uses data up to *t−1* | `PricePanel` | Formation, daily loop |
 | Formation | Last 252 sessions of the panel | 5-stage funnel (table in methodology.md) | `formation_YYYYMMDD` | Daily loop, backtester |
 | Kalman | Log prices of each pair | Recursive β, α; standardised forecast error | β_t, z_t | Signals |
 | Signals | z_t, β_t, half-life, flags | State machine with hysteresis and stops | Target position, events | Risk, execution |

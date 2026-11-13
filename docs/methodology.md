@@ -15,7 +15,7 @@ Pair selection is a funnel. Each stage applies a **primary** check, then an inde
 
 | Stage | Question | Primary | Confirmation | Why both | Module |
 |---|---|---|---|---|---|
-| 1 Tradability | Can we trade it cheaply? | Point-in-time rules: price, dollar volume, history, index membership | Amihud price impact (bps per $1M traded) | Volume alone ignores how far price moves per dollar traded | `data/panel.py`, `analysis/liquidity.py` |
+| 1 Tradability | Can we trade it cheaply, and test it? | Point-in-time rules: price ≥ $10, median dollar volume ≥ $50M, history, index membership | ≥ 95% genuine prices and no hole > 5 sessions in the formation window (D-22) | Liquidity is enforced by hard thresholds; the confirmation makes sure the statistics in stages 2–4 run on real prices, not fills | `data/panel.py`, `analysis/formation.py` |
 | 2 Grouping | Which names *should* move together? | GICS sector (economic) | OPTICS on market-removed correlation (statistical) | Economics avoids spurious pairs; statistics finds who actually co-moves | `analysis/clustering.py` |
 | 3 Cointegration | Is the price spread stationary? | Engle-Granger in both orders, with FDR control | Johansen trace test | EG is asymmetric and single-equation; Johansen is symmetric, maximum likelihood | `analysis/cointegration.py` |
 | 4 Reversion quality | Does it revert fast and reliably? | Half-life (AR(1)/OU) in range | Hurst exponent < 0.45 | Half-life measures speed at one horizon; Hurst checks reversion across horizons | `analysis/mean_reversion.py` |
@@ -54,6 +54,24 @@ Daily monitoring runs on the selected pairs:
   - Backtests must be reproducible and fast (thousands of re-runs), and vendors revise history.
 - **Change.** The IBKR rate limiter was raised from 50 to 300 requests per 10 minutes. IBKR's hard limit applies to bars of 30 seconds or less; daily bars are only soft-throttled. Lower the setting if TWS reports error 162.
 
+### D-22 Missing data: statistics never see filled prices; exclusion is point-in-time ✅
+- **Decision.**
+  - Short gaps (≤ 3 sessions) are still forward-filled, but only so positions can be marked to market. Returns, correlations, cointegration, half-life, Hurst and volatility use genuine prices only: a return exists only between two consecutive genuine prices.
+  - A stock is excluded **per formation window** if < 95% of its prices are genuine or it has any hole longer than 5 sessions; and per day by the 63-session eligibility rule (D-02).
+  - Whole-history coverage is a warning, not an exclusion.
+- **Why.**
+  - A filled day adds a fake 0% return (understating volatility), and the day after adds a multi-day return (overstating it). Masking both removes the bias in either direction.
+  - Excluding a stock from all dates because of bad data in some period uses future information. AMCR (placeholder prices before its 2019 listing) was excluded from every month under the old rule.
+  - A long hole inside the window makes the AR/ADF regressions treat days a week apart as consecutive.
+- **Evidence.** Yahoo data for these large caps is clean: 8 filled sessions across 152 symbols × 16 years, no gaps longer than 3 sessions. The rule matters more for other sources and smaller names.
+
+### D-23 Post-clean validation with a repair ladder and quarantine ✅
+- **Decision.** Every cleaned symbol is re-checked against ten rules (V01–V10). Cleaner bugs and unexpected errors quarantine the symbol. Vendor problems with an exact fix (unadjusted split, broken dividend adjustment) are repaired on a copy of the raw data, re-cleaned and re-validated once; anything still failing is quarantined. Panels never load quarantined symbols, or symbols whose raw data is newer than their clean data.
+- **Why.** The cleaner and the checker are separate code, so a bug in one is caught by the other. A failing symbol never stops a 650-symbol run, and never enters research unnoticed.
+- **Rejected: a more aggressive outlier pass.** Tested on stored data: it marked 67 real moves (e.g. 2020-03-18, 2025-04-09) as errors. Repairs are limited to values that other vendor fields pin down exactly.
+- **Fixed along the way.** The split check now allows the stock's own move on the split day (up to ±15%); AAPL rose 3.4% on its 2020-08-31 split, which the old 2% tolerance missed. Unconfirmed split-like jumps (all 7 in the stored data were real ±50% earnings moves) now stay flagged as large moves.
+- **Details and verification:** [data_pipeline.md](data_pipeline.md#validation-and-repair-ladder).
+
 ---
 
 ## Formation (monthly)
@@ -62,26 +80,26 @@ Daily monitoring runs on the selected pairs:
 - **Decision.** A name is eligible on day *t* only if, at the close of *t−1*:
   - it was an index member;
   - it had at least 252 genuine observations;
-  - its price was at least $5;
-  - its median dollar volume was at least $20M;
+  - its price was at least **$10**;
+  - its median dollar volume over the last 63 sessions was at least **$50M**;
   - at least 95% of its recent prices were genuine.
 - **Why.** Removes survivorship bias and look-ahead bias. A test (`test_eligibility_has_no_lookahead`) enforces it.
+- **Revision (Nov 2026) 🔁.** Thresholds raised from $5 / $20M to $10 / $50M, replacing the Amihud check (D-03). Hard thresholds are simpler to explain than a price-impact model, and for S&P 500 / Nasdaq-100 names they remove the same thin tail. On the stored 2024-06-28 sample, 148 of 151 names still pass.
 
-### D-03 Liquidity confirmation: Amihud, not OHLC spread estimators 🔁
-- **Original plan.** Estimate the bid-ask spread from daily high/low/close (Abdi-Ranaldo, Corwin-Schultz) and require it to be ≤ 15 bps.
-- **Evidence (Nov 2026, 151 S&P 500 names, 1-year window):**
+### D-03 Liquidity: hard thresholds only, no spread or price-impact model 🔁
+- **Decision.** Stage 1 has no liquidity model. Liquidity is enforced by the D-02 thresholds; the stage 1 confirmation is only that ≥ 95% of the formation window holds genuine prices. The cost model uses an **assumed spread** (`assumed_spread_bps`, 3 bps) until live IBKR quotes replace it (Q-6).
+- **History.**
+  1. *Original plan:* estimate bid-ask spreads from daily high/low/close (Abdi-Ranaldo, Corwin-Schultz), cap at 15 bps. Rejected on evidence (Nov 2026, 151 S&P 500 names, 1-year window):
 
-  | Spearman correlation | Abdi-Ranaldo | Corwin-Schultz |
-  |---|---|---|
-  | with log dollar volume | 0.04 | 0.08 |
-  | with return volatility | 0.16 | 0.88 |
-  | with each other | 0.18 | 0.18 |
+     | Spearman correlation | Abdi-Ranaldo | Corwin-Schultz |
+     |---|---|---|
+     | with log dollar volume | 0.04 | 0.08 |
+     | with return volatility | 0.16 | 0.88 |
+     | with each other | 0.18 | 0.18 |
 
-  The median estimates were 35 to 61 bps, and 25% of stocks came out at exactly 0. True large-cap spreads are about 1 to 5 bps. The estimators' noise is far larger than the quantity being measured, so the 15 bps filter was close to random.
-- **Revised decision.**
-  - Stage 1b uses the **Amihud ratio**: mean of |return| ÷ (dollar volume in $M), in bps per $1M traded. It measures price impact, the cost component that scales with trade size. Cap: 5 bps per $1M.
-  - The cost model uses an **assumed spread** (3 bps), to be replaced by live IBKR quote snapshots at formation time when trading.
-- **Kept.** The two estimators remain in `liquidity.py`, documented, because they work for small caps.
+     Median estimates were 35 to 61 bps against true large-cap spreads of about 1 to 5 bps; the filter was close to random.
+  2. *Interim:* Amihud price impact ≤ 5 bps per $1M traded. Removed (Nov 2026): it never excluded a name in this universe (151 of 151 passed), and a ratio of |return| to dollar volume is harder to explain than a dollar-volume floor. Raising the floor to $50M (D-02) does the job directly.
+- **Removed code.** `analysis/liquidity.py` (both estimators and Amihud) was deleted; this entry keeps the evidence.
 
 ### D-04 No PCA; remove the market factor explicitly ✅
 - **Decision.** Cluster on residual returns, rᵢ − βᵢ·r_SPY, with β estimated in the formation window.
@@ -92,12 +110,26 @@ Daily monitoring runs on the selected pairs:
 - **Decision.**
   - Group names by GICS sector.
   - Within each sector, run OPTICS on correlation distance d = √(2(1−ρ)) of residual returns.
-  - Use `min_samples = 2` and `xi = 0.05`.
+  - Use `min_samples = 2`, `xi = 0.05`, `max_eps = ∞`.
   - Candidates are the pairs within each cluster.
 - **Why.**
   - OPTICS needs numeric distances, so it can't cluster on categorical sector labels directly. The sector is the economic prior, and OPTICS finds the names inside it that actually co-move.
   - OPTICS chooses the number of clusters itself and labels outliers as noise, so unrelated names are never forced into a pair.
   - `min_samples = 2` lets natural duos (KO/PEP) form a cluster.
+- **`max_eps = ∞`.** Correlation distance is bounded in [0, 2] and formation runs monthly on at most a few dozen names per sector, so a radius cap would only save time, and it can cut clusters off. Left uncapped.
+- **`min_samples` evidence (Nov 2026, ~150 names A–D, sector grouping, 1-year windows).** Raising `min_samples` produces *fewer, larger* clusters, so the number of candidate pairs goes **up**, not down. (In scikit-learn, `min_samples` is also the minimum cluster size, and the pair count grows with the square of cluster size.)
+
+  | `min_samples` | 2019-12-31 pairs | 2022-06-30 pairs | 2024-06-28 pairs | Largest cluster (2024) |
+  |---|---|---|---|---|
+  | 2 | 103 | 207 | 313 | 19 |
+  | 3 | 187 | 209 | 410 | 19 |
+  | 5 | 502 | 725 | 841 | 22 |
+  | 7 | 693 | 879 | 1,182 | 27 |
+  | 10 | 781 | 1,046 | 1,089 | 27 |
+  | *all within-sector pairs* | *884* | *1,137* | *1,194* | |
+
+  At `min_samples = 7`, OPTICS keeps 99% of the within-sector pairs in 2024: it barely filters. Sector grouping alone already cuts the full universe (518 names, 133,903 pairs) to 15,148 pairs (11%); OPTICS with `min_samples = 2` cuts that by a further ~70%. Kept at 2.
+- **Open.** A cap on cluster size (or on neighbours tested per name) would bound the pairs from one large cluster; grouping by the 25 GICS industry groups instead of 11 sectors is the other lever (Q-7).
 - **Detail.** Nasdaq-100 constituents come with ICB industries, which are mapped to the nearest GICS sector (`universe.ICB_TO_GICS`), so the two indices share one grouping.
 - **Rejected.** Testing all ~125k pairs: too many false positives and a weaker economic story.
 
@@ -199,6 +231,32 @@ Daily monitoring runs on the selected pairs:
 
 ---
 
+## Backtesting and tuning
+
+### D-19 Three kinds of parameters 🕓
+| Kind | Examples | How it is set |
+|---|---|---|
+| **Estimated** every period from data | Kalman β and α, clusters, EG β, half-life | Re-estimated automatically; never "tuned" |
+| **Structural**, fixed by economics or policy | Price/volume floors, cost rates, FDR level, concentration caps | Chosen once with a written reason (this log); not optimised |
+| **Tunable** hyperparameters | Formation lookback, entry/exit/stop z, Kalman δ, rebalance band | Walk-forward search (D-20), ≤ 5 at a time |
+
+- **Why.** Every tuned knob is another trial that inflates the best backtest by luck. Keeping the tuned set small is the main defence against overfitting.
+
+### D-20 Tuning protocol: walk-forward on a development period, untouched holdout 🕓
+1. **Split time once.** Development period (e.g. 2014–2022) for all research; holdout (e.g. 2023–2026) run **once**, at the end, with frozen parameters.
+2. **Walk-forward fold** = one formation date: form on the trailing 252 sessions, trade the next month out of sample, roll forward one month. A config's score is the P&L of all its out-of-sample months stitched together (~100 months in development).
+3. **Search** a coarse grid (tens of configs, not thousands). Pick a value in a **stable plateau** (neighbours perform similarly), not the single best cell; publish sensitivity tables.
+4. **Cross-validation without leakage.** Random k-fold is invalid for time series. Use combinatorial purged CV over the out-of-sample monthly blocks, with an embargo of at least the maximum holding period, to get a *distribution* of Sharpe per config and the probability of backtest overfitting (PBO).
+5. **Correct for the number of trials.** Report the deflated Sharpe ratio for the number of configs tried.
+6. **Live.** Parameters are frozen. Re-run steps 2–5 about once a year on the extended data; change a parameter only if the new value beats the incumbent by more than the noise.
+- **Why not re-tune every month.** One month of returns cannot distinguish parameter sets; monthly re-optimisation fits noise. What changes monthly is the *pair list*; what changes daily is the *hedge ratio*.
+
+### D-21 Backtest and live run the same code 🕓
+- **Decision.** The backtester calls `run_formation`, `kalman_hedge`, `generate_signals` and the cost and risk functions exactly as the live loop does; only the clock and the order sink differ (simulated fills vs IBKR).
+- **Why.** Logic written twice drifts apart, and then the backtest no longer describes what is traded.
+
+---
+
 ## Open questions (to settle in walk-forward)
 
 | ID | Question | How to decide |
@@ -209,13 +267,17 @@ Daily monitoring runs on the selected pairs:
 | Q-4 | Kalman forecast-error z vs rolling z-score of the spread | Same walk-forward comparison |
 | Q-5 | Survivorship: free data has no delisted names | Report the `empty` count from ingest; consider Norgate or CRSP |
 | Q-6 | Live spread input | IBKR `reqMktData` snapshots at formation time replace `assumed_spread_bps` |
+| Q-7 | Grouping granularity: 11 sectors vs 25 industry groups; cap on cluster size | Candidate count, FDR survivors and out-of-sample pair survival per option |
+| Q-8 | Pair dropped at re-formation while a position is open: close at once, or run off with no new entries | Walk-forward P&L and turnover under both rules |
+| Q-9 | Cross-source validation (Yahoo vs IBKR closes and splits) to catch errors one vendor can't reveal, e.g. a split neither applied nor recorded | Daily diff report once the IBKR source is tested |
 
 ## References
 - Engle & Granger (1987); Johansen (1991); MacKinnon (2010), critical values.
 - Benjamini & Hochberg (1995), *Controlling the False Discovery Rate*.
 - Gatev, Goetzmann & Rouwenhorst (2006), *Pairs Trading*.
 - Sarmento & Horta (2020), *Enhancing a Pairs Trading Strategy with Machine Learning*.
-- Amihud (2002); Corwin & Schultz (2012); Abdi & Ranaldo (2017).
+- Corwin & Schultz (2012); Abdi & Ranaldo (2017) (rejected, D-03).
+- Bailey & López de Prado (2014), *The Deflated Sharpe Ratio*; Bailey, Borwein, López de Prado & Zhu (2017), *The Probability of Backtest Overfitting*.
 - Chan (2013), *Algorithmic Trading*, chapter 3 (Kalman filter pairs).
 - Khandani & Lo (2007), *What Happened to the Quant Funds in August 2007?*
 - López de Prado (2018), *Advances in Financial Machine Learning* (purged cross-validation).

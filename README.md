@@ -8,8 +8,8 @@ evaluates the strategy with walk-forward, out-of-sample backtests.
 
 | Component | State |
 |---|---|
-| Data pipeline: ingestion, point-in-time universe, cleaning, QC | ✅ `src/statarb/data` ([docs](docs/data_pipeline.md)) |
-| Pair formation: liquidity, sector + OPTICS, Engle-Granger + Johansen with FDR, half-life + Hurst, cost gate | ✅ `src/statarb/analysis` |
+| Data pipeline: ingestion, point-in-time universe, cleaning, validation with repair and quarantine | ✅ `src/statarb/data` ([docs](docs/data_pipeline.md)) |
+| Pair formation: liquidity floors, sector + OPTICS, Engle-Granger + Johansen with FDR, half-life + Hurst, cost gate | ✅ `src/statarb/analysis` |
 | Daily layer: Kalman hedge ratio, turnover-limited signals, IBKR cost model | ✅ `src/statarb/trading` |
 | Risk: volatility sizing, VaR / Expected Shortfall, stress replay | ✅ `src/statarb/risk` |
 | Walk-forward backtester with costs, purged cross-validation | Planned |

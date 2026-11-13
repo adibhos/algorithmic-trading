@@ -33,18 +33,26 @@ class CleaningConfig:
     reversal_fraction: float = 0.7
     # Run length of unchanged price with zero volume that counts as stale.
     stale_run_sessions: int = 5
-    # Relative tolerance when matching a price jump to a split ratio.
+    # Relative tolerance when matching a price jump to a split ratio (unconfirmed suspects).
     split_tolerance: float = 0.02
-    # Minimum fraction of expected sessions with a genuine observation.
+    # When the vendor reports a split of k that day, a fall of ~1/k means history was not
+    # adjusted. The stock's own move that day may be up to this much (log), capped at half
+    # of log(k) so a correctly adjusted series can never match.
+    split_max_move: float = 0.15
+    # Whole-history coverage below this is reported as a warning only. Exclusion is decided
+    # point-in-time (FilterConfig.min_window_coverage, FormationConfig.min_formation_coverage):
+    # dropping a symbol for *all* dates because of a bad patch would use future information.
     min_coverage: float = 0.97
+    # Day-to-day change in adj_close/close allowed without a dividend or split (validation V10).
+    adjustment_tolerance: float = 1e-4
 
 
 @dataclass(frozen=True)
 class FilterConfig:
     """Point-in-time tradability filters used when building research panels."""
 
-    min_price: float = 5.0
-    min_median_dollar_volume: float = 20_000_000.0
+    min_price: float = 10.0
+    min_median_dollar_volume: float = 50_000_000.0
     liquidity_window: int = 63
     # Sessions of clean history required before a name may enter a pair formation window.
     min_history_sessions: int = 252
@@ -72,10 +80,12 @@ class FormationConfig:
     """Monthly pair-selection funnel (see docs/methodology.md, stages 1-5)."""
 
     lookback_sessions: int = 252
-    # Stage 1 - tradability (on top of FilterConfig's point-in-time eligibility)
-    # Amihud price impact: bps of price move per $1M traded (trailing mean). Large caps ~0.1-1.
-    max_amihud_bps_per_million: float = 5.0
-    amihud_window: int = 63
+    # Stage 1 - tradability is FilterConfig's point-in-time eligibility, plus enough data
+    # in the formation window to run the tests.
+    min_formation_coverage: float = 0.95
+    # Longest run of non-genuine sessions allowed inside the formation window. Longer holes
+    # make the AR/ADF regressions treat days a week apart as consecutive.
+    max_formation_gap: int = 5
     # Bid-ask spread assumed by the cost model (daily OHLC estimators proved unreliable for
     # large caps, see docs/methodology.md D-03). Replace with live IBKR quotes when trading.
     assumed_spread_bps: float = 3.0
@@ -83,6 +93,7 @@ class FormationConfig:
     group_by: str = "sector"            # security_master column used as the economic grouping
     optics_min_samples: int = 2         # 2 so that natural duos (KO/PEP) can form a cluster
     optics_xi: float = 0.05
+    optics_max_eps: float = float("inf")  # no cap on neighbourhood radius (distance is in [0, 2])
     # Stage 3 - cointegration
     fdr_alpha: float = 0.05             # Benjamini-Hochberg false-discovery rate across all tested pairs
     johansen_confidence: float = 0.95   # 0.90 | 0.95 | 0.99

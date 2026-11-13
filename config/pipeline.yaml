@@ -14,11 +14,13 @@ cleaning:
   reversal_fraction: 0.7        # spike that gives back >=70% next day = bad tick
   stale_run_sessions: 5
   split_tolerance: 0.02
-  min_coverage: 0.97
+  split_max_move: 0.15          # own move allowed on a vendor-reported split day
+  min_coverage: 0.97            # warning only; exclusion is point-in-time
+  adjustment_tolerance: 1.0e-4  # validation V10
 
 filters:
-  min_price: 5.0
-  min_median_dollar_volume: 20000000   # $20M/day trailing median
+  min_price: 10.0                      # D-02
+  min_median_dollar_volume: 50000000   # $50M/day trailing median (D-02)
   liquidity_window: 63
   min_history_sessions: 252            # one year before a name can be paired
   min_window_coverage: 0.95
@@ -37,12 +39,13 @@ ibkr:
 # ---------------------------------------------------------------------------------------
 formation:                      # monthly pair selection (D-01..D-10)
   lookback_sessions: 252
-  max_amihud_bps_per_million: 5.0   # stage 1b: price impact per $1M traded
-  amihud_window: 63
+  min_formation_coverage: 0.95  # stage 1b: share of the window with genuine prices
+  max_formation_gap: 5          # stage 1b: longest hole allowed in the window (sessions)
   assumed_spread_bps: 3.0       # cost-model spread until live IBKR quotes are wired in
   group_by: sector              # stage 2a: GICS sector from security_master
   optics_min_samples: 2         # stage 2b
   optics_xi: 0.05
+  optics_max_eps: .inf          # no radius cap
   fdr_alpha: 0.05               # stage 3a: Benjamini-Hochberg across all tested pairs
   johansen_confidence: 0.95     # stage 3b
   min_half_life: 2.0            # stage 4a (sessions)

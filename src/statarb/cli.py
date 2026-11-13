@@ -96,7 +96,8 @@ def cmd_clean(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -
     if qc.empty:
         print("nothing to clean")
         return 1
-    print(f"{int(qc['passed'].sum())}/{len(qc)} symbols passed QC")
+    counts = qc["status"].value_counts()
+    print(f"{len(qc)} symbols: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
     return 0
 
 
@@ -107,12 +108,14 @@ def cmd_report(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) 
         return 1
     pd.set_option("display.width", 160)
     cols = ["coverage", "filled", "bad_ticks", "large_moves", "split_suspects", "stale", "missing_after_fill"]
-    print(f"symbols: {len(qc)}   passed: {int(qc['passed'].sum())}   failed: {int((~qc['passed']).sum())}\n")
+    status = qc["status"] if "status" in qc else pd.Series("", index=qc.index)
+    print(f"symbols: {len(qc)}   " + "   ".join(f"{k}: {v}" for k, v in status.value_counts().items()) + "\n")
     print(qc[cols].describe().T[["mean", "50%", "max"]].round(3).to_string(), "\n")
-    flagged = qc[(~qc["passed"]) | (qc["issues"] != "")]
+    detail = [c for c in ("status", "coverage", "issues", "repairs", "violations") if c in qc]
+    flagged = qc[(status != "ok") | (qc["issues"] != "")]
     if not flagged.empty:
-        print("symbols with issues:")
-        print(flagged[["symbol", "passed", "coverage", "issues"]].head(args.top).to_string(index=False))
+        print("symbols with issues, repairs or violations:")
+        print(flagged[["symbol", *detail]].head(args.top).to_string(index=False))
     ingest = store.read_reference(f"ingest_report_{args.source or cfg.source}")
     if ingest is not None:
         print("\ningest status:\n" + ingest["status"].value_counts().to_string())

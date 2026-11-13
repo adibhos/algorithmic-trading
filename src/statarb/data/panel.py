@@ -25,13 +25,17 @@ log = logging.getLogger(__name__)
 class PricePanel:
     adj_close: pd.DataFrame          # total-return prices (for spreads / correlations)
     close: pd.DataFrame              # split-adjusted traded prices (for sizing / costs)
-    adj_high: pd.DataFrame           # adjusted highs / lows (bid-ask spread estimators)
+    adj_high: pd.DataFrame           # adjusted highs / lows (range-based volatility; not used by formation)
     adj_low: pd.DataFrame
-    log_returns: pd.DataFrame
+    log_returns: pd.DataFrame        # only between two consecutive genuine prices, else NaN
     dollar_volume: pd.DataFrame
     genuine: pd.DataFrame            # True where the price is a real observation (not filled/bad)
     eligible: pd.DataFrame           # point-in-time tradability (lagged one session)
     large_move: pd.DataFrame         # cleaner's idiosyncratic large-move flag (pair-breaking events)
+
+    def genuine_prices(self) -> pd.DataFrame:
+        """adj_close with filled, bad-tick and stale prices removed: the input for statistics."""
+        return self.adj_close.where(self.genuine)
 
     def eligible_on(self, date: str | pd.Timestamp) -> list[str]:
         row = self.eligible.loc[pd.Timestamp(date)]
@@ -70,6 +74,27 @@ def compute_eligibility(close: pd.DataFrame, dollar_volume: pd.DataFrame, genuin
     return ok & mem if membership is not None else ok
 
 
+def _usable_symbols(store: DataStore, symbols: list[str]) -> list[str]:
+    """Drop quarantined symbols and symbols whose clean layer is older than their raw data."""
+    manifest = store.read_manifest()
+    clean = manifest[manifest["layer"] == "clean"].set_index("symbol")
+    raw = manifest[manifest["layer"] == "raw"]
+    bad = set(clean.index[clean["status"].isin(["quarantined", "failed", "qc_failed"])])
+    if bad & set(symbols):
+        log.info("excluding %d quarantined symbols (see `statarb report`)", len(bad & set(symbols)))
+    stale = set()
+    for _, r in raw.iterrows():
+        sym = r["symbol"]
+        if sym not in clean.index or clean.at[sym, "source"] != r["source"]:
+            continue
+        if r["written_at"] > clean.at[sym, "written_at"]:
+            stale.add(sym)
+    if stale & set(symbols):
+        log.warning("excluding %d symbols whose raw data is newer than the clean layer: run `statarb clean` (e.g. %s)",
+                    len(stale & set(symbols)), sorted(stale & set(symbols))[:5])
+    return [s for s in symbols if s not in bad and s not in stale]
+
+
 def load_panel(store: DataStore, symbols: list[str], filters: FilterConfig,
                start: str | pd.Timestamp | None = None, end: str | pd.Timestamp | None = None,
                intervals: pd.DataFrame | None = None, indices: tuple[str, ...] | None = None,
@@ -82,11 +107,7 @@ def load_panel(store: DataStore, symbols: list[str], filters: FilterConfig,
     Symbols without clean data, or (by default) whose QC failed, are skipped and logged.
     """
     if exclude_failed_qc:
-        manifest = store.read_manifest()
-        failed = set(manifest.loc[(manifest["layer"] == "clean") & (manifest["status"] == "qc_failed"), "symbol"])
-        if failed & set(symbols):
-            log.info("excluding %d symbols that failed QC", len(failed & set(symbols)))
-        symbols = [s for s in symbols if s not in failed]
+        symbols = _usable_symbols(store, symbols)
     frames: dict[str, pd.DataFrame] = {}
     for sym in symbols:
         df = store.read_clean(sym)
@@ -111,8 +132,10 @@ def load_panel(store: DataStore, symbols: list[str], filters: FilterConfig,
 
     genuine = adj_close.notna() & ~(flag("flag_filled") | flag("flag_bad_tick") | flag("flag_stale"))
     dollar_volume = wide("dollar_volume")
-    # Returns from cumulative prices: correct across filled days and never spans a NaN gap.
-    log_returns = np.log(adj_close).diff()
+    # Statistics use genuine-to-genuine returns only. A filled day would add a fake 0% return
+    # (understating volatility) and the day after a fill a multi-day return (overstating it).
+    # Filled prices stay in ``adj_close`` for marking positions to market.
+    log_returns = np.log(adj_close.where(genuine)).diff()
     membership = None
     if intervals is not None:
         membership = membership_mask(intervals, adj_close.index, list(adj_close.columns), indices)

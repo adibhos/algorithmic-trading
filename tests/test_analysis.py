@@ -7,7 +7,6 @@ import pytest
 from statarb.analysis.clustering import candidate_pairs, cluster_within_groups, market_residual_returns
 from statarb.analysis.cointegration import benjamini_hochberg, engle_granger, johansen_confirms
 from statarb.analysis.formation import run_formation
-from statarb.analysis.liquidity import abdi_ranaldo, corwin_schultz
 from statarb.analysis.mean_reversion import half_life, hurst_exponent
 from statarb.config import PipelineConfig
 from statarb.data.calendar import trading_sessions
@@ -19,30 +18,6 @@ def _ou(n: int, phi: float, sigma: float, rng: np.random.Generator) -> np.ndarra
     for t in range(1, n):
         s[t] = phi * s[t - 1] + rng.normal(0, sigma)
     return s
-
-
-# -- stage 1 --------------------------------------------------------------------------------
-def _bars_with_spread(spread: float, n: int = 400, seed: int = 0):
-    """Simulate trades bouncing between bid and ask around a random-walk mid-price."""
-    rng = np.random.default_rng(seed)
-    ticks = 40
-    mid = 100 * np.exp(np.cumsum(rng.normal(0, 0.01 / np.sqrt(ticks), n * ticks)))
-    trades = mid * (1 + spread / 2 * rng.choice([-1, 1], n * ticks))
-    days = trades.reshape(n, ticks)
-    idx = pd.bdate_range("2020-01-01", periods=n)
-    high = pd.DataFrame({"S": days.max(axis=1)}, index=idx)
-    low = pd.DataFrame({"S": days.min(axis=1)}, index=idx)
-    close = pd.DataFrame({"S": days[:, -1]}, index=idx)
-    return high, low, close
-
-
-def test_spread_estimators_track_true_spread():
-    narrow = abdi_ranaldo(*_bars_with_spread(0.001), window=252).iloc[-1, 0]
-    wide = abdi_ranaldo(*_bars_with_spread(0.01), window=252).iloc[-1, 0]
-    assert wide > 3 * narrow
-    assert 0.004 < wide < 0.02
-    cs_wide = corwin_schultz(*_bars_with_spread(0.01)[:2], window=252).iloc[-1, 0]
-    assert cs_wide > corwin_schultz(*_bars_with_spread(0.001)[:2], window=252).iloc[-1, 0]
 
 
 # -- stage 2 --------------------------------------------------------------------------------

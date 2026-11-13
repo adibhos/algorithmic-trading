@@ -40,7 +40,7 @@ def correlation_distance(returns: pd.DataFrame) -> pd.DataFrame:
 
 
 def cluster_within_groups(resid: pd.DataFrame, groups: pd.Series, min_samples: int = 2,
-                          xi: float = 0.05) -> pd.Series:
+                          xi: float = 0.05, max_eps: float = np.inf) -> pd.Series:
     """OPTICS cluster label per symbol, e.g. ``"Information Technology:2"`` or ``"noise"``."""
     labels = pd.Series(NOISE, index=resid.columns, dtype="object")
     known = groups.reindex(resid.columns).dropna()
@@ -53,7 +53,7 @@ def cluster_within_groups(resid: pd.DataFrame, groups: pd.Series, min_samples: i
         dist = dist.loc[usable, usable]
         if len(dist) < max(2, min_samples):
             continue
-        model = OPTICS(metric="precomputed", min_samples=min_samples, xi=xi)
+        model = OPTICS(metric="precomputed", min_samples=min_samples, xi=xi, max_eps=max_eps)
         found = model.fit_predict(dist.to_numpy())
         for sym, lab in zip(dist.index, found, strict=True):
             if lab >= 0:
