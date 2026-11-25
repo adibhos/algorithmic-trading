@@ -12,3 +12,12 @@ config/*.local.yaml
 
 # Generated market data store (rebuild with `statarb run`)
 data_store/
+
+# Personal notes (kept locally, not published)
+Research.docx
+
+# Vendor market data: licence forbids redistribution. Download your own copy.
+data/**/*.csv
+
+# Trained model artifacts (binary; regenerate with hmm_training.py)
+*.pkl
