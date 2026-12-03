@@ -75,10 +75,13 @@ class PairsStrategy(Strategy):
         last = self.last_formation
         return last is None or (as_of.year, as_of.month) != (last.year, last.month)
 
+    def select(self, snapshot: MarketSnapshot) -> FormationResult:
+        """The month's pairs. Overridden by the random-pair null model (Monte Carlo)."""
+        return run_formation(snapshot.history(), snapshot.groups, snapshot.as_of, self.cfg)
+
     def _form(self, snapshot: MarketSnapshot) -> None:
         sc = self.cfg.signals
-        history = snapshot.history()
-        result = run_formation(history, snapshot.groups, snapshot.as_of, self.cfg)
+        result = self.select(snapshot)
         self.formations.append(result)
         self.last_formation = snapshot.as_of
         window = snapshot.history(self.cfg.formation.lookback_sessions)

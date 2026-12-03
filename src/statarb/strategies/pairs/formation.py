@@ -10,8 +10,11 @@ is auditable ("why was KO/PEP dropped this month?").
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import pickle
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,10 +25,34 @@ from statarb.analysis.mean_reversion import half_life, hurst_exponent
 from statarb.config import PipelineConfig
 from statarb.data.cleaning import run_lengths
 from statarb.data.panel import PricePanel
-from statarb.engine.costs import expected_gross_profit, pair_round_trip_cost
+from statarb.engine.costs import expected_gross_profit, pair_round_trip_cost, spread_bps_frame
 
 log = logging.getLogger(__name__)
 MARKET_SYMBOL = "SPY"
+_CACHE_DIR: Path | None = None
+
+
+def set_formation_cache(path: str | Path | None) -> None:
+    """Cache the expensive part of formation (clustering + Engle-Granger on every candidate) on disk.
+
+    Studies re-run the same walk-forward many times with different signal, filter or risk
+    settings; stages 1-3a do not depend on those, and are ~90% of a backtest's runtime. The
+    key covers the date, every setting stages 1-3a use, the tradable names with their groups and
+    a checksum of the window's prices, so a hit is the same computation, never an approximation.
+    """
+    global _CACHE_DIR
+    _CACHE_DIR = Path(path) if path is not None else None
+    if _CACHE_DIR is not None:
+        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _cache_key(as_of: pd.Timestamp, cfg: PipelineConfig, tradable: list[str], groups: pd.Series,
+               prices: pd.DataFrame) -> str:
+    fc = cfg.formation
+    parts = (str(as_of.date()), fc.lookback_sessions, fc.min_formation_coverage, fc.max_formation_gap,
+             fc.optics_min_samples, fc.optics_xi, fc.optics_max_eps, tuple(tradable),
+             tuple(groups.reindex(tradable).astype(str)), round(float(np.nansum(prices.to_numpy())), 4))
+    return hashlib.sha1(repr(parts).encode()).hexdigest()
 
 
 @dataclass
@@ -34,6 +61,36 @@ class FormationResult:
     funnel: pd.DataFrame     # stage -> count surviving
     pairs: pd.DataFrame      # every tested pair with all statistics and the stage it failed
     selected: pd.DataFrame   # the pairs to trade until the next formation date
+
+
+def _group_and_test(w: PricePanel, tradable: list[str], groups: pd.Series, fc, n_window: int):
+    """Stage 2 (sector + OPTICS candidates) and the Engle-Granger statistics of stage 3a."""
+    stage2: list[tuple[str, int]] = []
+    rets = w.log_returns[tradable].iloc[1:]
+    market = (w.log_returns[MARKET_SYMBOL].iloc[1:] if MARKET_SYMBOL in w.log_returns
+              else rets.mean(axis=1))
+    resid = market_residual_returns(rets, market)
+    labels = cluster_within_groups(resid, groups, fc.optics_min_samples, fc.optics_xi, fc.optics_max_eps)
+    stage2.append(("2a names with a sector", int(groups.reindex(tradable).notna().sum())))
+    stage2.append(("2b names in an OPTICS cluster", int((labels != "noise").sum())))
+    candidates = candidate_pairs(labels)
+    stage2.append(("2c candidate pairs", len(candidates)))
+
+    logp = np.log(w.genuine_prices())  # statistics never see filled prices
+    rows = []
+    for a, b in candidates:
+        pair = logp[[a, b]].dropna()
+        row: dict[str, object] = {"a": a, "b": b, "cluster": labels[a], "failed_stage": ""}
+        if len(pair) < 0.9 * n_window:
+            row["failed_stage"] = "3 insufficient overlap"
+            rows.append(row)
+            continue
+        eg = engle_granger(pair[a], pair[b])
+        y, x = (a, b) if eg.dependent == "y" else (b, a)
+        row.update(y=y, x=x, eg_pvalue=eg.pvalue, eg_p_ab=eg.pvalue_yx, eg_p_ba=eg.pvalue_xy,
+                   beta=eg.beta, alpha=eg.alpha)
+        rows.append(row)
+    return stage2, candidates, labels, rows
 
 
 def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestamp,
@@ -56,34 +113,25 @@ def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestam
                 if coverage[s] >= fc.min_formation_coverage and longest_gap[s] <= fc.max_formation_gap]
     funnel.append((f"1b >= {fc.min_formation_coverage:.0%} genuine prices, no gap > {fc.max_formation_gap}",
                    len(tradable)))
-    est_spread = pd.Series(fc.assumed_spread_bps, index=names)
+    if fc.spread_model == "flat":
+        est_spread = pd.Series(fc.assumed_spread_bps, index=names)
+    else:  # trailing window only: the last row is the spread known at the formation close
+        est_spread = spread_bps_frame(w.dollar_volume[names], fc).iloc[-1]
 
-    # Stage 2: grouping -----------------------------------------------------------------
-    rets = w.log_returns[tradable].iloc[1:]
-    market = (w.log_returns[MARKET_SYMBOL].iloc[1:] if MARKET_SYMBOL in w.log_returns
-              else rets.mean(axis=1))
-    resid = market_residual_returns(rets, market)
-    labels = cluster_within_groups(resid, groups, fc.optics_min_samples, fc.optics_xi, fc.optics_max_eps)
-    funnel.append(("2a names with a sector", int(groups.reindex(tradable).notna().sum())))
-    funnel.append(("2b names in an OPTICS cluster", int((labels != "noise").sum())))
-    candidates = candidate_pairs(labels)
-    funnel.append(("2c candidate pairs", len(candidates)))
-
-    # Stage 3: cointegration ------------------------------------------------------------
+    # Stages 2 and 3a statistics (cached: they depend on nothing tuned downstream) ----------
+    key = path = None
+    if _CACHE_DIR is not None:
+        key = _cache_key(as_of, cfg, tradable, groups, w.adj_close[tradable])
+        path = _CACHE_DIR / f"{as_of.date()}_{key[:16]}.pkl"
+    if path is not None and path.exists():
+        stage2, candidates, labels, rows = pickle.loads(path.read_bytes())
+    else:
+        stage2, candidates, labels, rows = _group_and_test(w, tradable, groups, fc, len(window))
+        if path is not None:
+            path.write_bytes(pickle.dumps((stage2, candidates, labels, rows)))
+    funnel += stage2
     logp = np.log(w.genuine_prices())  # statistics never see filled prices
-    rows = []
-    for a, b in candidates:
-        pair = logp[[a, b]].dropna()
-        row: dict[str, object] = {"a": a, "b": b, "cluster": labels[a], "failed_stage": ""}
-        if len(pair) < 0.9 * len(window):
-            row["failed_stage"] = "3 insufficient overlap"
-            rows.append(row)
-            continue
-        eg = engle_granger(pair[a], pair[b])
-        y, x = (a, b) if eg.dependent == "y" else (b, a)
-        row.update(y=y, x=x, eg_pvalue=eg.pvalue, eg_p_ab=eg.pvalue_yx, eg_p_ba=eg.pvalue_xy,
-                   beta=eg.beta, alpha=eg.alpha)
-        rows.append(row)
+    rows = [dict(r) for r in rows]
     stat_columns = ["y", "x", "eg_pvalue", "eg_p_ab", "eg_p_ba", "beta", "alpha", "johansen_stat", "johansen_crit",
                     "johansen_pass", "half_life", "hurst", "spread_std", "expected_profit", "round_trip_cost",
                     "cost_coverage"]

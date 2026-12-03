@@ -4,7 +4,7 @@ source: yahoo                   # yahoo (free, prototyping) | ibkr (needs TWS / 
 start: "2010-01-01"
 end: null                       # null = last completed NYSE session
 calendar: XNYS
-indices: [sp500, nasdaq100]
+indices: [sp500, nasdaq100, sp400, sp600]   # sp400/sp600 = expanded search universe
 extra_symbols: [SPY, QQQ]       # benchmarks / hedges, always ingested
 cleaning:
   max_ffill_sessions: 3         # only bridge gaps this short
@@ -38,10 +38,13 @@ ibkr:
 # Research / trading parameters. Rationale for each: docs/methodology.md
 # ---------------------------------------------------------------------------------------
 formation:                      # monthly pair selection (D-01..D-10)
-  lookback_sessions: 252
+  lookback_sessions: 252         # 12 months at most (D-32): form on months 1-12, trade month 13, roll 1 month
   min_formation_coverage: 0.95  # stage 1b: share of the window with genuine prices
   max_formation_gap: 5          # stage 1b: longest hole allowed in the window (sessions)
   assumed_spread_bps: 3.0       # cost-model spread until live IBKR quotes are wired in
+  spread_model: flat            # flat | liquidity (wider spreads for thinner names, D-33; used for S&P 1500)
+  spread_reference_dollar_volume: 50000000
+  spread_max_multiple: 5.0
   group_by: sector              # stage 2a: GICS sector from security_master
   optics_min_samples: 2         # stage 2b
   optics_xi: 0.05

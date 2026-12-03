@@ -13,6 +13,9 @@ must be checked against IBKR's current schedule.
 
 from __future__ import annotations
 
+import numpy as np
+import pandas as pd
+
 from statarb.config import CostConfig
 
 
@@ -64,3 +67,17 @@ def pair_round_trip_cost(notional_y: float, beta: float, price_y: float, price_x
 def expected_gross_profit(notional_y: float, spread_std: float, entry_z: float, exit_z: float) -> float:
     """Profit if the log spread reverts from the entry band to the exit band."""
     return notional_y * spread_std * (entry_z - exit_z)
+
+
+def spread_bps_frame(dollar_volume: pd.DataFrame, fc, window: int = 63) -> pd.DataFrame:
+    """Assumed bid-ask spread (bps) per date and symbol, known at the previous close.
+
+    ``flat`` gives every name ``fc.assumed_spread_bps``. ``liquidity`` scales it by
+    sqrt(reference $ volume / trailing median $ volume), clipped to [1, spread_max_multiple]:
+    a $10M/day name pays ~2.2x the large-cap spread, a $2M/day name the 5x cap.
+    """
+    if fc.spread_model == "flat":
+        return pd.DataFrame(fc.assumed_spread_bps, index=dollar_volume.index, columns=dollar_volume.columns)
+    adv = dollar_volume.rolling(window, min_periods=20).median().shift(1)
+    mult = np.sqrt(fc.spread_reference_dollar_volume / adv.where(adv > 0)).clip(1.0, fc.spread_max_multiple)
+    return fc.assumed_spread_bps * mult.fillna(fc.spread_max_multiple)

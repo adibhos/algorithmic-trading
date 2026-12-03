@@ -63,15 +63,24 @@ def cmd_snapshot(cfg: PipelineConfig, store: DataStore, _: argparse.Namespace) -
 
 def cmd_history(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
     today = pd.Timestamp.today().normalize()
-    constituents = universe.fetch_current_constituents("sp500")
-    new = universe.snapshots_from_date_added(constituents, cfg.start, today)
-    new = pd.concat([new, universe.snapshot_from_constituents(constituents, today)], ignore_index=True)
-    snapshots = universe.append_snapshots(store.read_reference("universe_snapshots"), new)
+    snaps, masters = [], []
+    for index in args.index or ["sp500"]:
+        constituents = universe.fetch_current_constituents(index)
+        new = universe.snapshots_from_date_added(constituents, cfg.start, today)
+        snaps += [new, universe.snapshot_from_constituents(constituents, today)]
+        masters.append(constituents)
+        dated = int(constituents["date_added"].notna().sum()) if "date_added" in constituents else 0
+        log.info("backfilled %d %s snapshot dates (%d/%d members dated)",
+                 new["date"].nunique(), index, dated, len(constituents))
+    snapshots = universe.append_snapshots(store.read_reference("universe_snapshots"),
+                                          pd.concat(snaps, ignore_index=True))
     store.write_reference("universe_snapshots", snapshots)
     store.write_reference("universe_intervals", universe.snapshots_to_intervals(snapshots))
-    known = constituents["date_added"].notna().sum()
-    log.info("backfilled %d S&P 500 snapshot dates from 'date added' (%d/%d members dated)",
-             new["date"].nunique(), known, len(constituents))
+    master = pd.concat(masters).drop_duplicates("symbol", keep="first")
+    old = store.read_reference("security_master")
+    if old is not None:
+        master = pd.concat([old, master[~master["symbol"].isin(old["symbol"])]])
+    store.write_reference("security_master", master.reset_index(drop=True))
     return 0
 
 
@@ -256,8 +265,11 @@ def build_parser() -> argparse.ArgumentParser:
     uni = sub.add_parser("universe", help="manage point-in-time index membership")
     uni_sub = uni.add_subparsers(dest="universe_command", required=True)
     uni_sub.add_parser("snapshot", help="append today's constituents").set_defaults(func=cmd_snapshot)
-    uni_sub.add_parser("history", help="backfill S&P 500 membership from each member's date added"
-                       ).set_defaults(func=cmd_history)
+    hist = uni_sub.add_parser("history", help="backfill membership from each member's date added "
+                              "(S&P 400/600 have none: members count from `start`)")
+    hist.add_argument("--index", nargs="+", choices=["sp500", "nasdaq100", "sp400", "sp600"],
+                      help="indices to backfill (default sp500)")
+    hist.set_defaults(func=cmd_history)
     imp = uni_sub.add_parser("import", help="import historical membership CSV")
     imp.add_argument("file", type=Path)
     imp.add_argument("--index", required=True, choices=["sp500", "nasdaq100"])

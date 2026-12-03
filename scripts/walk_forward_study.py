@@ -3,6 +3,7 @@
 Protocol (D-20), fixed before any result was seen:
 
 * Variants: formation window {252, 504} sessions  x  pair test {BH FDR 5%, BH FDR 10%, raw p < 5%}.
+  (504 retired by D-32's 12-month cap after the study; its results stay in docs/results/study.csv.)
   Everything else stays at the defaults in config/pipeline.yaml.
 * Each variant is one continuous walk-forward run, 2012-01-03 to the latest session.
 * **Development period** 2012-01-03 .. 2019-12-31: the only period used to choose.
@@ -39,9 +40,8 @@ VARIANTS = {
     "w252_bh05": {"lookback_sessions": 252, "multiple_testing": "bh", "fdr_alpha": 0.05},   # default
     "w252_bh10": {"lookback_sessions": 252, "multiple_testing": "bh", "fdr_alpha": 0.10},
     "w252_raw05": {"lookback_sessions": 252, "multiple_testing": "none", "fdr_alpha": 0.05},
-    "w504_bh05": {"lookback_sessions": 504, "multiple_testing": "bh", "fdr_alpha": 0.05},
-    "w504_bh10": {"lookback_sessions": 504, "multiple_testing": "bh", "fdr_alpha": 0.10},
-    "w504_raw05": {"lookback_sessions": 504, "multiple_testing": "none", "fdr_alpha": 0.05},
+    # The 504-session (24-month) variants were run in the original study (docs/results/study.csv) and
+    # retired afterwards: D-32 caps the formation window at 12 months, so the config now rejects them.
 }
 DEFAULT = "w252_bh05"
 KEEP = ["total_return", "cagr", "ann_volatility", "sharpe", "max_drawdown", "beta_to_benchmark",

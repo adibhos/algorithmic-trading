@@ -47,6 +47,11 @@ _WIKI = {
               "Symbol", "Security", "GICS Sector", "GICS Sub-Industry"),
     "nasdaq100": ("https://en.wikipedia.org/wiki/List_of_NASDAQ-100_companies",
                   "Ticker", "Company", "ICB Industry", "ICB Subsector"),
+    # S&P MidCap 400 / SmallCap 600: the expanded search universe (S&P 1500 with the 500).
+    "sp400": ("https://en.wikipedia.org/wiki/List_of_S%26P_400_companies",
+              "Symbol", "Security", "GICS Sector", "GICS Sub-Industry"),
+    "sp600": ("https://en.wikipedia.org/wiki/List_of_S%26P_600_companies",
+              "Symbol", "Security", "GICS Sector", "GICS Sub-Industry"),
 }
 _HEADERS = {"User-Agent": "statarb-research/0.1 (python-requests)"}
 
@@ -136,9 +141,12 @@ def snapshots_from_date_added(constituents: pd.DataFrame, since: str | pd.Timest
     (their prices are not available from free sources anyway): the residual survivorship bias
     is stated in the results. Members without a parseable date are treated as long-standing.
     """
-    if "date_added" not in constituents:
-        raise ValueError("constituents have no date_added column (S&P 500 page only)")
     since, as_of = pd.Timestamp(since).normalize(), pd.Timestamp(as_of).normalize()
+    if "date_added" not in constituents:
+        # S&P 400 / 600 pages publish no join dates: every current member counts from ``since``.
+        # Larger survivorship bias than the S&P 500 backfill; eligibility still needs the
+        # point-in-time price and dollar-volume filters, and results/README state the bias.
+        return snapshot_from_constituents(constituents, since)
     added = constituents["date_added"].fillna(pd.Timestamp("1957-03-04")).dt.normalize()
     dates = sorted({since, *[d for d in added.unique() if since < d < as_of]})
     snaps = [snapshot_from_constituents(constituents[added <= d], d) for d in dates]

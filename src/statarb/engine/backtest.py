@@ -33,7 +33,7 @@ from statarb.strategies.base import Strategy
 from statarb.strategies.pairs import PairsStrategy
 
 from .core import EngineCore
-from .costs import order_cost
+from .costs import order_cost, spread_bps_frame
 from .orders import Order
 from .portfolio import Portfolio
 
@@ -84,6 +84,8 @@ class Backtester:
             raise ValueError(f"backtest.fill must be next_open or next_close, not {cfg.backtest.fill!r}")
         self.cfg, self.panel, self.groups = cfg, panel, groups
         self.strategy_factory = strategy_factory
+        self.spread = (None if cfg.formation.spread_model == "flat"
+                       else spread_bps_frame(panel.dollar_volume, cfg.formation))
 
     # -- helpers -------------------------------------------------------------------------------
     def _fill_price(self, day: pd.Timestamp, symbol: str) -> float:
@@ -157,7 +159,10 @@ class Backtester:
                         events.append({"date": day, "kind": "unfilled", "position_id": o.position_id,
                                        "detail": f"{o.symbol} {o.shares:+.0f}: no price for {p.tries} sessions"})
                     continue
-                cost = order_cost(o.shares, px, spread_bps, cfg.costs, sell=o.shares < 0)
+                bps = spread_bps
+                if self.spread is not None and o.symbol in self.spread.columns:
+                    bps = float(self.spread.at[day, o.symbol])
+                cost = order_cost(o.shares, px, bps, cfg.costs, sell=o.shares < 0)
                 was_open = o.position_id in book.positions
                 book.apply_fill(o.position_id, o.symbol, o.shares, px, cost)
                 trip = trips.get(o.position_id)
@@ -220,7 +225,8 @@ class Backtester:
             rows = []
             for f in strategy.formations:
                 funnel = {str(r.stage).split()[0]: int(r.count) for r in f.funnel.itertuples()}
-                rows.append({"as_of": f.as_of, **funnel, "selected": len(f.selected)})
+                ids = sorted("/".join(sorted((r.y, r.x))) for r in f.selected.itertuples())
+                rows.append({"as_of": f.as_of, **funnel, "selected": len(f.selected), "pairs": ";".join(ids)})
             formations = pd.DataFrame(rows)
 
         bench = pd.Series(dtype=float)

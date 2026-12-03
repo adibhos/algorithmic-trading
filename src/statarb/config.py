@@ -75,6 +75,9 @@ class IBKRConfig:
     volume_multiplier: float = 1.0
 
 
+MAX_LOOKBACK_SESSIONS = 252   # 12 months of NYSE sessions
+
+
 @dataclass(frozen=True)
 class FormationConfig:
     """Monthly pair-selection funnel (see docs/methodology.md, stages 1-5)."""
@@ -89,6 +92,12 @@ class FormationConfig:
     # Bid-ask spread assumed by the cost model (daily OHLC estimators proved unreliable for
     # large caps, see docs/methodology.md D-03). Replace with live IBKR quotes when trading.
     assumed_spread_bps: float = 3.0
+    # "flat": every name pays assumed_spread_bps. "liquidity": the spread widens for thinner names,
+    # assumed_spread_bps x sqrt(spread_reference_dollar_volume / 63-day median $ volume), between
+    # 1x and spread_max_multiple x (D-33; needed once mid and small caps are in the search).
+    spread_model: str = "flat"
+    spread_reference_dollar_volume: float = 50_000_000.0
+    spread_max_multiple: float = 5.0
     # Stage 2 - grouping
     group_by: str = "sector"            # security_master column used as the economic grouping
     optics_min_samples: int = 2         # 2 so that natural duos (KO/PEP) can form a cluster
@@ -111,6 +120,15 @@ class FormationConfig:
     max_pairs: int = 20
     max_pairs_per_group: int = 4
     max_pairs_per_symbol: int = 1
+
+    def __post_init__(self) -> None:
+        # D-32: market relationships change quickly, so a pair is never formed on more than the
+        # trailing 12 months (252 sessions) and is always traded on the month after it.
+        if not 20 <= self.lookback_sessions <= MAX_LOOKBACK_SESSIONS:
+            raise ValueError(f"formation.lookback_sessions must be in [20, {MAX_LOOKBACK_SESSIONS}] "
+                             f"(12 months at most), not {self.lookback_sessions}")
+        if self.spread_model not in ("flat", "liquidity"):
+            raise ValueError(f"formation.spread_model must be flat or liquidity, not {self.spread_model!r}")
 
 
 @dataclass(frozen=True)
