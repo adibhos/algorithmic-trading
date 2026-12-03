@@ -57,7 +57,8 @@ Every config class is a **frozen dataclass** (immutable after creation, with def
 | `CleaningConfig` | thresholds for the cleaner and validator | `max_ffill_sessions` (longest gap that may be filled, 3), `outlier_window` / `outlier_z` / `outlier_min_abs_return` (what counts as an extreme move), `reversal_fraction` (how much of a spike must reverse next day to be a bad tick), `stale_run_sessions`, `split_tolerance`, `split_max_move`, `min_coverage` (warning only), `adjustment_tolerance` |
 | `FilterConfig` | point-in-time tradability | `min_price` ($10), `min_median_dollar_volume` ($50M), `liquidity_window` (63 sessions), `min_history_sessions` (252), `min_window_coverage` (95% real prices) |
 | `IBKRConfig` | connection to TWS / IB Gateway for data | `host`, `port`, `client_id`, request pacing (`max_requests_per_window`, `window_seconds`), `request_timeout`, `volume_multiplier` |
-| `FormationConfig` | the monthly pair-selection funnel | `lookback_sessions`, stage 1 coverage/gap rules, `assumed_spread_bps`, `group_by` (sector), OPTICS settings, `fdr_alpha`, `johansen_confidence`, half-life and Hurst bounds, `min_cost_coverage`, `reference_notional`, concentration caps (`max_pairs`, `max_pairs_per_group`, `max_pairs_per_symbol`) |
+| `BacktestConfig` | the walk-forward backtest | `start`, `end`, `capital`, `fill` (next open or next close), `max_fill_delay`, `benchmark`, `indices`, `out_dir` |
+| `FormationConfig` | the monthly pair-selection funnel | `lookback_sessions`, stage 1 coverage/gap rules, `assumed_spread_bps`, `group_by` (sector), OPTICS settings, `fdr_alpha`, `multiple_testing` (`bh` or `none`, the no-control baseline), `johansen_confidence`, half-life and Hurst bounds, `min_cost_coverage`, `reference_notional`, concentration caps (`max_pairs`, `max_pairs_per_group`, `max_pairs_per_symbol`) |
 | `SignalConfig` | daily trading rules | `kalman_delta`, `kalman_obs_var`, `zscore_window`, `entry_z` / `exit_z` / `stop_z`, `max_holding_half_lives`, `cooldown_sessions`, `rebalance_band`, `breakdown_lookback` |
 | `CostConfig` | IBKR US-equity fee schedule | tiered vs fixed plan rates and minimums, 1% cap, exchange / clearing fees, FINRA TAF and SEC fees on sells, `slippage_bps`, `borrow_rate_annual` |
 | `RiskConfig` | every risk limit | sizing (`target_pair_daily_vol`, `max_pair_gross_pct`, `max_adv_pct`), exposure (`max_gross_leverage`, `max_net_exposure_pct`), tail risk (VaR / ES confidence, window and limits, `var_derisk_multiple`, `max_stress_loss_pct`), loss limits (per pair, daily, drawdown reduce / flatten), operational (`on_strategy_error`, order count and size guards, missing-price limit, broker rejections, margin thresholds, `backtest_reset_after_sessions`) |
@@ -459,6 +460,10 @@ Position convention: +1 = long the spread (long y, short beta × x), −1 = shor
      limit, everything is scaled down.
   3. **`check_orders`** (on final orders): too many orders in one session (runaway loop) or a single
      non-reducing order above 10% of capital (fat finger) → HALT.
+- **Drawdown reset.** Drawdown is measured from a high-water mark the manager keeps itself. If the book has been
+  flat for `drawdown_rebase_sessions` (21) while in drawdown, the mark resets to current equity and a
+  `drawdown_rebase` event is logged. Without this, REDUCE would block new trades forever, because a flat book
+  can never earn back the loss (a bug the backtest found).
 
 ---
 
@@ -542,7 +547,7 @@ three charts (equity vs SPY with drawdown, gross vs net exposure, distribution o
 
 ## 8. Tests: `tests/`
 
-About 85 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
+About 87 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
 bars and a panel with planted cointegrated pairs among unrelated "noise" stocks.
 
 | File | What it proves |
