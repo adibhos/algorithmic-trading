@@ -41,6 +41,12 @@ class Portfolio:
             del self.positions[position_id]
             self.position_cash.pop(position_id, None)
 
+    def apply_cash(self, position_id: str, amount: float) -> None:
+        """A cash flow that is not a trade: dividends received or paid, short-borrow fees."""
+        self.cash += amount
+        if position_id in self.positions:
+            self.position_cash[position_id] = self.position_cash.get(position_id, 0.0) + amount
+
     # -- valuation ---------------------------------------------------------------------------
     def mark(self, as_of: pd.Timestamp, prices: pd.Series) -> float:
         """Value the book at ``prices`` (missing prices keep their last value) and record equity."""

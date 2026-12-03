@@ -15,6 +15,8 @@ Snapshot sources:
 
 1. ``statarb universe snapshot`` appends today's constituents (from Wikipedia).
    Run it on a schedule and the store accumulates its own point-in-time history.
+   ``statarb universe history`` backfills the S&P 500 from each member's "date added"
+   (see :func:`snapshots_from_date_added` for what that does and does not fix).
 2. ``statarb universe import`` loads a historical file such as the open-source
    ``fja05680/sp500`` "S&P 500 Historical Components" CSV (columns ``date,tickers``)
    or a CRSP / Norgate export, to cover the past.
@@ -95,6 +97,9 @@ def fetch_current_constituents(index: str, session: requests.Session | None = No
         "sector": table[_find_column(table, sector_col)].astype(str),
         "industry": table[_find_column(table, industry_col)].astype(str),
     })
+    added = [c for c in table.columns if str(c).startswith("Date added")]
+    if added:  # S&P 500 only: when each *current* member joined (used by `universe history`)
+        out["date_added"] = pd.to_datetime(table[added[0]].astype(str).str.slice(0, 10), errors="coerce")
     if index == "nasdaq100":
         out["sector"] = out["sector"].map(ICB_TO_GICS).fillna(out["sector"])
     out["index"] = index
@@ -118,6 +123,26 @@ def append_snapshots(existing: pd.DataFrame | None, new: pd.DataFrame) -> pd.Dat
         keep = ~pd.Series(list(zip(existing["date"], existing["index"], strict=True)), index=existing.index).isin(keys)
         combined = pd.concat([existing[keep], new], ignore_index=True)
     return combined.sort_values(SNAPSHOT_COLUMNS).reset_index(drop=True)
+
+
+def snapshots_from_date_added(constituents: pd.DataFrame, since: str | pd.Timestamp,
+                               as_of: str | pd.Timestamp) -> pd.DataFrame:
+    """Backfill snapshots from each current member's "date added" (partial point-in-time history).
+
+    One snapshot at ``since`` with every member added on or before it, then one at each later
+    date on which a member was added, up to ``as_of``. A name therefore becomes eligible only
+    from the day it joined the index, which removes the look-ahead of trading a stock *because*
+    it later grew into the index. What it cannot do is add back names that have since left
+    (their prices are not available from free sources anyway): the residual survivorship bias
+    is stated in the results. Members without a parseable date are treated as long-standing.
+    """
+    if "date_added" not in constituents:
+        raise ValueError("constituents have no date_added column (S&P 500 page only)")
+    since, as_of = pd.Timestamp(since).normalize(), pd.Timestamp(as_of).normalize()
+    added = constituents["date_added"].fillna(pd.Timestamp("1957-03-04")).dt.normalize()
+    dates = sorted({since, *[d for d in added.unique() if since < d < as_of]})
+    snaps = [snapshot_from_constituents(constituents[added <= d], d) for d in dates]
+    return pd.concat(snaps, ignore_index=True)[SNAPSHOT_COLUMNS]
 
 
 def load_snapshot_file(path: str | Path, index: str) -> pd.DataFrame:

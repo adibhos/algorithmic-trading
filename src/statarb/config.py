@@ -185,6 +185,24 @@ class RiskConfig:
 
 
 @dataclass(frozen=True)
+class BacktestConfig:
+    """Walk-forward backtest (``statarb backtest``). Strategy and risk settings come from their own sections."""
+
+    # First trading session. Formation needs ``formation.lookback_sessions`` of history before it,
+    # and eligibility needs ``filters.min_history_sessions``, so start >= ~2 years after ``start``.
+    start: str = "2012-01-03"
+    end: str | None = None                   # None = last session in the store
+    capital: float = 1_000_000.0
+    # Orders decided at the close of t are filled at the open of t+1 ("next_open") or, more
+    # conservatively for daily data, the close of t+1 ("next_close"). Never at the close of t.
+    fill: str = "next_open"
+    max_fill_delay: int = 5                  # sessions an unfillable order (no price) is retried
+    benchmark: str = "SPY"
+    indices: tuple[str, ...] = ("sp500",)    # membership used for point-in-time eligibility
+    out_dir: Path = Path("reports")
+
+
+@dataclass(frozen=True)
 class PipelineConfig:
     store_root: Path = Path("data_store")
     source: str = "yahoo"
@@ -201,6 +219,7 @@ class PipelineConfig:
     signals: SignalConfig = field(default_factory=SignalConfig)
     costs: CostConfig = field(default_factory=CostConfig)
     risk: RiskConfig = field(default_factory=RiskConfig)
+    backtest: BacktestConfig = field(default_factory=BacktestConfig)
 
 
 def _build(cls: type, data: dict[str, Any] | None) -> Any:

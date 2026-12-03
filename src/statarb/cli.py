@@ -1,12 +1,14 @@
 """Command-line interface.
 
     statarb universe snapshot             # record today's S&P 500 / Nasdaq-100 members
+    statarb universe history              # backfill S&P 500 membership from "date added"
     statarb universe import FILE --index sp500
     statarb ingest [--source yahoo|ibkr] [--symbols AAPL MSFT] [--limit N]
     statarb clean  [--source yahoo] [--symbols ...]
     statarb report                        # QC + ingest summary
     statarb form [--as-of DATE]           # monthly pair-formation funnel
     statarb run                           # snapshot (if needed) + ingest + clean
+    statarb backtest [--start --end]      # walk-forward backtest -> reports/<name>/
 """
 
 from __future__ import annotations
@@ -56,6 +58,20 @@ def cmd_snapshot(cfg: PipelineConfig, store: DataStore, _: argparse.Namespace) -
         master = pd.concat([master, old[~old["symbol"].isin(master["symbol"])]])
     store.write_reference("security_master", master.reset_index(drop=True))
     log.info("snapshot %s: %s", today.date(), {s["index"].iloc[0]: len(s) for s in snaps})
+    return 0
+
+
+def cmd_history(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
+    today = pd.Timestamp.today().normalize()
+    constituents = universe.fetch_current_constituents("sp500")
+    new = universe.snapshots_from_date_added(constituents, cfg.start, today)
+    new = pd.concat([new, universe.snapshot_from_constituents(constituents, today)], ignore_index=True)
+    snapshots = universe.append_snapshots(store.read_reference("universe_snapshots"), new)
+    store.write_reference("universe_snapshots", snapshots)
+    store.write_reference("universe_intervals", universe.snapshots_to_intervals(snapshots))
+    known = constituents["date_added"].notna().sum()
+    log.info("backfilled %d S&P 500 snapshot dates from 'date added' (%d/%d members dated)",
+             new["date"].nunique(), known, len(constituents))
     return 0
 
 
@@ -154,6 +170,55 @@ def cmd_run(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> 
     return cmd_clean(cfg, store, args)
 
 
+def cmd_backtest(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
+    import time
+
+    from .data.panel import load_panel
+    from .engine.backtest import Backtester, with_backtest
+    from .engine.report import write_report
+
+    cfg = with_backtest(cfg, start=args.start, end=args.end, capital=args.capital, fill=args.fill)
+    bt = cfg.backtest
+    master = store.read_reference("security_master")
+    if master is None:
+        raise SystemExit("no security master: run `statarb universe snapshot` first")
+    notes = []
+    intervals = None if args.no_membership else store.read_reference("universe_intervals")
+    if intervals is not None and intervals["start"].min() > pd.Timestamp(bt.start):
+        raise SystemExit(f"index membership only starts {intervals['start'].min().date()}, after the backtest start: "
+                         "run `statarb universe history` (or import a membership file), or pass --no-membership")
+    if args.no_membership:
+        log.warning("membership check disabled: results are survivorship-biased")
+        notes.append("Membership check disabled: universe is today's index members (survivorship-biased).")
+    symbols = [s.upper() for s in args.symbols] if args.symbols else store.list_symbols("clean")
+    if args.limit:
+        symbols = symbols[: args.limit]
+    if bt.benchmark not in symbols and bt.benchmark in store.list_symbols("clean"):
+        symbols.append(bt.benchmark)
+    panel = load_panel(store, symbols, cfg.filters, intervals=intervals, indices=bt.indices)
+    groups = master.drop_duplicates("symbol").set_index("symbol")[cfg.formation.group_by]
+    log.info("backtest %s -> %s on %d symbols", bt.start, bt.end or "latest", panel.close.shape[1])
+
+    t0, last = time.time(), [0.0]
+
+    def progress(day: pd.Timestamp, book) -> None:
+        if time.time() - last[0] > 30:
+            last[0] = time.time()
+            log.info("%s equity $%,.0f, %d positions (%.0fs)", day.date(), book.equity(), len(book.positions),
+                     time.time() - t0)
+
+    result = Backtester(cfg, panel, groups).run(progress=progress)
+    name = args.name or f"backtest_{result.equity.index[0]:%Y%m%d}_{result.equity.index[-1]:%Y%m%d}"
+    out = Path(bt.out_dir) / name
+    m = write_report(result, cfg, out, notes)
+    print(f"\nwrote {out}  ({time.time() - t0:.0f}s)")
+    for k in ("total_return", "cagr", "ann_volatility", "sharpe", "max_drawdown", "round_trips", "win_rate",
+              "beta_to_benchmark", "total_costs"):
+        if k in m:
+            print(f"  {k:<20} {m[k]:,.4f}")
+    return 0
+
+
 def killswitch_path(store: DataStore) -> Path:
     return Path(store.root) / "state" / "killswitch.json"
 
@@ -191,6 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
     uni = sub.add_parser("universe", help="manage point-in-time index membership")
     uni_sub = uni.add_subparsers(dest="universe_command", required=True)
     uni_sub.add_parser("snapshot", help="append today's constituents").set_defaults(func=cmd_snapshot)
+    uni_sub.add_parser("history", help="backfill S&P 500 membership from each member's date added"
+                       ).set_defaults(func=cmd_history)
     imp = uni_sub.add_parser("import", help="import historical membership CSV")
     imp.add_argument("file", type=Path)
     imp.add_argument("--index", required=True, choices=["sp500", "nasdaq100"])
@@ -213,6 +280,18 @@ def build_parser() -> argparse.ArgumentParser:
     form.add_argument("--no-membership", action="store_true",
                       help="skip point-in-time index membership (survivorship-biased; smoke tests only)")
     form.set_defaults(func=cmd_form)
+
+    bt = sub.add_parser("backtest", help="walk-forward backtest of the pairs strategy")
+    bt.add_argument("--start", help="first trading session (default: backtest.start)")
+    bt.add_argument("--end", help="last session (default: latest data)")
+    bt.add_argument("--capital", type=float)
+    bt.add_argument("--fill", choices=["next_open", "next_close"])
+    bt.add_argument("--symbols", nargs="+", help="restrict the universe (default: every clean symbol)")
+    bt.add_argument("--limit", type=int, help="only the first N symbols (smoke tests)")
+    bt.add_argument("--no-membership", action="store_true",
+                    help="skip point-in-time index membership (survivorship-biased)")
+    bt.add_argument("--name", help="output folder name under backtest.out_dir")
+    bt.set_defaults(func=cmd_backtest)
 
     rep = sub.add_parser("report", help="print data-quality summary")
     rep.add_argument("--source", choices=["yahoo", "ibkr"])

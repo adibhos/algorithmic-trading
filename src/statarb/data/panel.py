@@ -32,6 +32,10 @@ class PricePanel:
     genuine: pd.DataFrame            # True where the price is a real observation (not filled/bad)
     eligible: pd.DataFrame           # point-in-time tradability (lagged one session)
     large_move: pd.DataFrame         # cleaner's idiosyncratic large-move flag (pair-breaking events)
+    # Used by the backtester only (fills at the next open, dividend cash). Optional so that
+    # research panels and test fixtures can omit them.
+    open: pd.DataFrame | None = None         # split-adjusted traded open
+    dividend: pd.DataFrame | None = None     # cash dividend per share, on the ex-date
 
     def genuine_prices(self) -> pd.DataFrame:
         """adj_close with filled, bad-tick and stale prices removed: the input for statistics."""
@@ -43,7 +47,8 @@ class PricePanel:
 
     def window(self, start: str | pd.Timestamp, end: str | pd.Timestamp) -> PricePanel:
         sl = slice(pd.Timestamp(start), pd.Timestamp(end))
-        return PricePanel(**{k: getattr(self, k).loc[sl] for k in self.__dataclass_fields__})
+        return PricePanel(**{k: None if getattr(self, k) is None else getattr(self, k).loc[sl]
+                             for k in self.__dataclass_fields__})
 
 
 def compute_eligibility(close: pd.DataFrame, dollar_volume: pd.DataFrame, genuine: pd.DataFrame,
@@ -142,4 +147,5 @@ def load_panel(store: DataStore, symbols: list[str], filters: FilterConfig,
     eligible = compute_eligibility(close, dollar_volume, genuine, filters, membership)
     return PricePanel(adj_close=adj_close, close=close, adj_high=wide("adj_high"), adj_low=wide("adj_low"),
                       log_returns=log_returns, dollar_volume=dollar_volume, genuine=genuine,
-                      eligible=eligible, large_move=flag("flag_large_move"))
+                      eligible=eligible, large_move=flag("flag_large_move"), open=wide("open"),
+                      dividend=wide("dividend").fillna(0.0))
