@@ -21,3 +21,6 @@ data/**/*.csv
 
 # Trained model artifacts (binary; regenerate with hmm_training.py)
 *.pkl
+
+# Backtest output (rebuild with `statarb backtest`; curated results live in docs/results/)
+reports/

@@ -309,9 +309,29 @@ Daily monitoring runs on the selected pairs:
 6. **Live.** Parameters are frozen. Re-run steps 2–5 about once a year on the extended data; change a parameter only if the new value beats the incumbent by more than the noise.
 - **Why not re-tune every month.** One month of returns cannot distinguish parameter sets; monthly re-optimisation fits noise. What changes monthly is the *pair list*; what changes daily is the *hedge ratio*.
 
-### D-21 Backtest and live run the same code 🕓
+### D-21 Backtest and live run the same code ✅
 - **Decision.** The backtester calls `run_formation`, `kalman_hedge`, `generate_signals` and the cost and risk functions exactly as the live loop does; only the clock and the order sink differ (simulated fills vs IBKR).
 - **Why.** Logic written twice drifts apart, and then the backtest no longer describes what is traded.
+- **Built.** `engine/backtest.py` drives `EngineCore.step`, the same session step a live engine will call; the
+  backtester only supplies the clock, simulated fills and overnight cash flows.
+
+### D-28 Backtest simulation: next-open fills, full costs, dividends and borrow ✅
+- **Decision.** Signals use the close of day *t*; orders fill at the **open of t+1** (option: close of t+1).
+  Every order pays the IBKR model of D-15 (commission with its per-order minimum, exchange, clearing and
+  regulatory fees, half the assumed spread plus slippage). Shorts pay borrow nightly; dividends are credited to
+  longs and **charged to shorts** on the ex-date. Orders with no price are retried for a few sessions, then
+  dropped and logged. A latched stop is reset after 21 sessions, standing in for the human who would review it.
+- **Why.** Filling at the same close that generated the signal is the most common hidden look-ahead in daily
+  backtests. Ignoring the dividends a short pays flatters any strategy that is short high-yield names.
+- **Checked by tests.** P&L reconciles to the cent; fills are never on the signal day; perturbing prices after
+  a date leaves every result before it unchanged.
+
+### D-29 Membership backfill from "date added" ✅ (partial fix for Q-5)
+- **Decision.** Without a paid constituents history, `statarb universe history` rebuilds S&P 500 membership from
+  each current member's "date added". A stock is tradable only from the day it joined.
+- **What it fixes.** The look-ahead of trading names *because* they later grew into the index.
+- **What it does not.** Names that left the index (acquired, bankrupt, demoted) are absent: free sources carry
+  no prices for them. Results are therefore still somewhat survivorship-biased, which is stated next to them.
 
 ---
 

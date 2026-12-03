@@ -80,12 +80,14 @@ takes the config, the data store and the parsed arguments.
 | Command | Function | What it does |
 |---|---|---|
 | `statarb universe snapshot` | `cmd_snapshot` | Downloads today's S&P 500 and Nasdaq-100 member lists (with sectors) from Wikipedia, appends them to the stored snapshots, rebuilds the membership intervals, and updates the **security master** (symbol → name, sector, industry), keeping rows for names that have since left the index. |
+| `statarb universe history` | `cmd_history` | Backfills S&P 500 membership from the "date added" of each current member, so a stock is only tradable in the backtest from the day it joined the index. |
 | `statarb universe import FILE --index sp500` | `cmd_import` | Loads a historical membership CSV (e.g. the open-source fja05680/sp500 file) so the past is covered too. |
 | `statarb ingest` | `cmd_ingest` | Downloads or updates raw bars for every symbol that was ever a member since `start` (plus SPY / QQQ). `_resolve_symbols` works out that list, or uses `--symbols` / `--limit`. |
 | `statarb clean` | `cmd_clean` | Cleans, validates and (if needed) repairs every raw symbol, and prints a status count. |
 | `statarb report` | `cmd_report` | Prints the data-quality summary: coverage, fills, bad ticks, large moves, symbols with issues, and the ingest status counts. |
 | `statarb form [--as-of DATE]` | `cmd_form` | Loads the research panel, runs the monthly formation funnel, saves every tested pair to the store and prints the funnel counts and the selected pairs. `--no-membership` skips the index-membership check (smoke tests only; survivorship-biased). |
 | `statarb run` | `cmd_run` | Snapshot (if no universe yet) + ingest + clean, in one go. |
+| `statarb backtest [--start --end --capital --fill]` | `cmd_backtest` | Runs the walk-forward backtest on every clean symbol with point-in-time membership and writes a report folder under `reports/`. `--no-membership` drops the membership check (survivorship-biased). |
 | `statarb risk status` | `cmd_risk_status` | Shows which strategies are latched at HALT or FLATTEN, since when and why. |
 | `statarb risk reset --scope NAME --by WHO` | `cmd_risk_reset` | The human action that clears a latched kill switch, recording who did it. |
 
@@ -314,6 +316,15 @@ Generic building blocks, not tied to any strategy.
 
 ---
 
+### 4.4 `performance.py`: how good was it?
+
+- `summary(equity, benchmark, round_trips, daily)`: total return, CAGR, volatility, **Sharpe** and **Sortino**
+  (zero risk-free rate, stated), **max drawdown** and how long it lasted, Calmar, share of positive days and
+  months; against SPY: beta, correlation, alpha; from the trades: count, win rate, average win and loss, profit
+  factor, holding time; from the daily table: average leverage and net exposure, total costs.
+- `drawdown_series`, `max_drawdown_duration`, `annual_returns` (calendar years vs SPY), `exit_breakdown`
+  (trades and P&L by how they were closed: target, stop, time stop, risk close).
+
 ## 5. Strategies: `strategies/`
 
 ### 5.1 `base.py`: the contract between a strategy and the engine
@@ -493,14 +504,45 @@ Position convention: +1 = long the spread (long y, short beta × x), −1 = shor
   It is **fail-closed**: if the strategy *or the risk manager itself* throws an exception, the strategy is
   halted (or flattened, per config) and nothing new is sent. `_stop` records the trip and builds flatten
   orders when needed.
-- The backtester (still to be built) will fill these orders with simulated prices and costs; the live engine
+- The backtester (7.5) fills these orders with simulated prices and costs; the live engine (not built yet)
   will send them to IBKR. Neither contains strategy or risk logic, so a backtest is a faithful rehearsal.
+
+### 7.5 `backtest.py`: the walk-forward backtester
+
+- **What "walk-forward" means here.** The strategy re-picks its pairs on the first session of every month
+  using only the trailing year, then trades them on the following, unseen days. Nothing is ever fitted on the
+  days it is traded on, and because every input is a `MarketSnapshot` cut off at today's close, peeking ahead
+  is impossible rather than merely avoided.
+- `BacktestConfig` (in `config.py`, section `backtest:`): `start`, `end`, `capital`, `fill`
+  (`next_open` or `next_close`), `max_fill_delay`, `benchmark` (SPY), `indices` used for membership, `out_dir`.
+- **`Backtester(cfg, panel, groups, strategy_factory)`**. `run(start, end)` loops over every session and, in
+  this order:
+  1. books overnight cash flows on what was held: **dividends** (longs receive, shorts pay) and the
+     **short-borrow fee** for the nights elapsed;
+  2. **fills yesterday's orders** at today's open (or close), charging the full IBKR cost model per order.
+     An order with no price (halted or delisted stock) is retried for `max_fill_delay` sessions, then dropped
+     and logged;
+  3. calls `EngineCore.step` for today: mark to market, kill switch, risk, strategy, new orders for tomorrow.
+     A latched HALT/FLATTEN is reset after `risk.backtest_reset_after_sessions` to simulate a human stepping in;
+  4. records a row of the daily table.
+  It also follows each position from its first fill until it is flat again and records a **round trip**
+  (P&L net of costs, borrow and dividends, holding time, how it was opened and closed).
+- **`BacktestResult`**: `daily` (equity, cash, gross and net exposure, positions, costs, borrow, dividends, risk
+  level), `fills`, `round_trips`, `risk_events`, `formations` (funnel counts per month), `open_positions`,
+  `benchmark` (SPY total return scaled to the starting capital).
+- `with_backtest(cfg, **overrides)`: copy of the config with some backtest fields replaced.
+
+### 7.6 `report.py`: writing a run to disk
+
+`write_report(result, cfg, folder)` saves the CSV tables, `metrics.json` (with the git commit and settings),
+three charts (equity vs SPY with drawdown, gross vs net exposure, distribution of trade outcomes) and a
+`summary.md`. Run it with `statarb backtest`.
 
 ---
 
 ## 8. Tests: `tests/`
 
-About 70 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
+About 85 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
 bars and a panel with planted cointegrated pairs among unrelated "noise" stocks.
 
 | File | What it proves |
@@ -511,13 +553,14 @@ bars and a panel with planted cointegrated pairs among unrelated "noise" stocks.
 | `test_universe.py` | membership intervals (joins, exits, re-joins), point-in-time mask, snapshot import |
 | `test_analysis.py` | market factor removed, OPTICS finds related names, Engle-Granger / Johansen / BH, half-life and Hurst recover known values, formation finds the planted pairs and rejects noise |
 | `test_trading.py` | Kalman tracks and adapts, uses only the past; commission minimums and caps; hysteresis, stop, cooldown, time stop, rebalance band, breakdown block; VaR / ES; stress windows |
+| `test_backtest.py` | P&L reconciles to the cent (closed trades + open positions); orders fill at the *next* open, never the same close; changing future prices cannot change past results; costs, dividends and borrow are booked; unfillable orders are retried then dropped; metrics on known series; members are tradable only after their date added |
 | `test_engine.py` | snapshots never return future data; the strategy trades the planted pairs hedged; size caps; strategy errors halt (or flatten) and survive restart; drawdown flattens; broker disconnect halts; risk-manager crash fails closed; REDUCE refuses entries but allows exits; VaR refuses entries; invalid output halts; per-pair closes; fat finger / runaway orders halt; P&L and drawdown tracking |
 
 ---
 
 ## 9. What is not built yet
 
-- **Walk-forward backtester**: loop `EngineCore.step` over history, re-forming monthly, filling orders at the
-  next open with the cost model, and report out-of-sample performance; purged cross-validation for tuning.
+- **Parameter tuning**: the backtest runs the default settings untouched. Tuning them properly needs a nested
+  walk-forward on a development period with a held-out final period (docs/methodology.md D-20).
 - **Live engine**: send `EngineCore` orders to IBKR (tagging `orderRef` with the position id), reconcile
   positions, and feed real `EngineHealth`.

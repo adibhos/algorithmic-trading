@@ -204,7 +204,7 @@ def cmd_backtest(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace
     def progress(day: pd.Timestamp, book) -> None:
         if time.time() - last[0] > 30:
             last[0] = time.time()
-            log.info("%s equity $%,.0f, %d positions (%.0fs)", day.date(), book.equity(), len(book.positions),
+            log.info("%s equity $%s, %d positions (%.0fs)", day.date(), f"{book.equity():,.0f}", len(book.positions),
                      time.time() - t0)
 
     result = Backtester(cfg, panel, groups).run(progress=progress)
