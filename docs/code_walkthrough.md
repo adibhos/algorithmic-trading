@@ -81,7 +81,7 @@ takes the config, the data store and the parsed arguments.
 | Command | Function | What it does |
 |---|---|---|
 | `statarb universe snapshot` | `cmd_snapshot` | Downloads today's S&P 500 and Nasdaq-100 member lists (with sectors) from Wikipedia, appends them to the stored snapshots, rebuilds the membership intervals, and updates the **security master** (symbol → name, sector, industry), keeping rows for names that have since left the index. |
-| `statarb universe history` | `cmd_history` | Backfills S&P 500 membership from the "date added" of each current member, so a stock is only tradable in the backtest from the day it joined the index. |
+| `statarb universe history [--index sp500 sp400 sp600]` | `cmd_history` | Backfills membership from the "date added" of each current member, so a stock is only tradable in the backtest from the day it joined the index. The S&P 400 / 600 pages give no dates, so their members count from `start` (more survivorship bias, stated in the results). Adds the new names' sectors to the security master. |
 | `statarb universe import FILE --index sp500` | `cmd_import` | Loads a historical membership CSV (e.g. the open-source fja05680/sp500 file) so the past is covered too. |
 | `statarb ingest` | `cmd_ingest` | Downloads or updates raw bars for every symbol that was ever a member since `start` (plus SPY / QQQ). `_resolve_symbols` works out that list, or uses `--symbols` / `--limit`. |
 | `statarb clean` | `cmd_clean` | Cleans, validates and (if needed) repairs every raw symbol, and prints a status count. |
@@ -326,6 +326,23 @@ Generic building blocks, not tied to any strategy.
 - `drawdown_series`, `max_drawdown_duration`, `annual_returns` (calendar years vs SPY), `exit_breakdown`
   (trades and P&L by how they were closed: target, stop, time stop, risk close).
 
+### 4.5 `montecarlo.py`: was it skill, luck, or a method that cannot see?
+
+The walk-forward produces one path. This module asks three questions of it (run by
+`scripts/monte_carlo_study.py`):
+
+- `bootstrap_paths(daily_returns)`: a **stationary block bootstrap**. It rebuilds 5,000 return paths from
+  random month-long blocks of the real out-of-sample days (blocks keep calm and volatile stretches together),
+  and `path_stats` measures Sharpe, total return and max drawdown on each. `summarize_distribution` gives the
+  5th / 50th / 95th percentiles and the probability the statistic is positive.
+- `monthly_folds(daily, formations)`: the walk-forward as a table of folds: formation window (trailing 12
+  months), test month (month 13), pairs selected, return that month.
+- `permutation_pvalue(actual, null)`: the share of "random pair" runs that did at least as well as the real
+  one (see `pairs/null.py`).
+- `synthetic_market(spec, seed)`: a simulated market with a known number of truly cointegrated pairs per sector
+  (strong, weak, decaying or no edge) hidden among unrelated stocks that share sector moves. Running the normal
+  walk-forward on it measures how often the method finds the real pairs and how many fake ones it picks.
+
 ## 5. Strategies: `strategies/`
 
 ### 5.1 `base.py`: the contract between a strategy and the engine
@@ -409,6 +426,15 @@ Position convention: +1 = long the spread (long y, short beta × x), −1 = shor
     held and re-hedges x.
   - `on_risk(closed, rejected)`: forces the affected pairs flat.
   - `state()`: a serialisable summary for restarts.
+  - `select(snapshot)`: the month's pairs (the real funnel); the one method the null model replaces.
+
+### 5.6 `pairs/null.py`: the random-pair null model
+
+`RandomPairsStrategy` is `PairsStrategy` with a different `select`: it runs the real funnel only to learn how
+many pairs it chose (k), then picks k pairs **at random** from that month's related-stock candidates, skipping
+every statistical test. Hedge ratio, half-life, trading rules, sizing, costs and risk are unchanged, so the
+only difference from the real strategy is *which* pairs are traded. Many seeds give the "no selection skill"
+distribution used by the Monte Carlo permutation test.
 
 ---
 
@@ -543,11 +569,29 @@ Position convention: +1 = long the spread (long y, short beta × x), −1 = shor
 three charts (equity vs SPY with drawdown, gross vs net exposure, distribution of trade outcomes) and a
 `summary.md`. Run it with `statarb backtest`.
 
+### 7.7 `study.py`: many walk-forwards in parallel
+
+Research studies run the whole walk-forward dozens of times. `Job` describes one run (config, `pairs` or
+`null` strategy, seed, optional synthetic market); `run_jobs` runs them across processes and returns one row of
+development (2012-2019), holdout (2020+) and full-period metrics per run. `warm_formation_cache` first computes
+every month's formation in parallel; `formation.set_formation_cache` then lets each run reuse the expensive
+stages (clustering and Engle-Granger on every candidate, ~90% of a run). The cache key includes the date, every
+setting those stages use, the tradable names and a checksum of their prices, so a hit is the same computation.
+
+### 7.8 Study scripts: `scripts/`
+
+| Script | Question |
+|---|---|
+| `walk_forward_study.py` | Which pair-selection rule to use (D-30), chosen on 2012-2019 only |
+| `monte_carlo_study.py` | Bootstrap confidence intervals, random-pair permutation test, synthetic markets (D-34) |
+| `sensitivity_study.py` | Does each result hold when a parameter moves 10-20% (D-35)? |
+| `universe_study.py` | Does searching the S&P 1500 instead of the S&P 500 find better pairs (D-33)? |
+
 ---
 
 ## 8. Tests: `tests/`
 
-About 87 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
+About 100 pytest tests on **synthetic data** (no network). `helpers.py` builds fake but consistent price
 bars and a panel with planted cointegrated pairs among unrelated "noise" stocks.
 
 | File | What it proves |
@@ -559,6 +603,7 @@ bars and a panel with planted cointegrated pairs among unrelated "noise" stocks.
 | `test_analysis.py` | market factor removed, OPTICS finds related names, Engle-Granger / Johansen / BH, half-life and Hurst recover known values, formation finds the planted pairs and rejects noise |
 | `test_trading.py` | Kalman tracks and adapts, uses only the past; commission minimums and caps; hysteresis, stop, cooldown, time stop, rebalance band, breakdown block; VaR / ES; stress windows |
 | `test_backtest.py` | P&L reconciles to the cent (closed trades + open positions); orders fill at the *next* open, never the same close; changing future prices cannot change past results; costs, dividends and borrow are booked; unfillable orders are retried then dropped; metrics on known series; members are tradable only after their date added |
+| `test_montecarlo.py` | bootstrap keeps blocks and finds a known drift; permutation p-value; cached formation equals uncached; the random-pair null draws the same number of pairs from the real candidates; formation window above 12 months is rejected; liquidity spreads scale as specified; on a synthetic market the method finds planted pairs and selects (almost) nothing when there are none |
 | `test_engine.py` | snapshots never return future data; the strategy trades the planted pairs hedged; size caps; strategy errors halt (or flatten) and survive restart; drawdown flattens; broker disconnect halts; risk-manager crash fails closed; REDUCE refuses entries but allows exits; VaR refuses entries; invalid output halts; per-pair closes; fat finger / runaway orders halt; P&L and drawdown tracking |
 
 ---

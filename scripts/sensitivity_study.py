@@ -8,7 +8,7 @@ Protocol (fixed before running):
   (integers rounded; the formation window only shrinks, because 12 months is the cap, D-32).
   Everything else stays at config/pipeline.yaml.
 * Every setting is a full rolling walk-forward (12-month formation, trade month 13, roll 1 month).
-* Both selection rules from the variant study are tested: w252_bh05 (chosen) and w252_raw05.
+* Selection rules: w252_bh05 (chosen) and, optionally (--bases), the w252_raw05 baseline.
 * Reported per parameter: the result at each step and whether it "holds": the Sharpe ratio keeps
   the sign of the base value at every step and moves by less than half of its base magnitude
   (or by less than 0.1, for base values near zero). Nothing here feeds back into the defaults.
@@ -89,6 +89,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/pipeline.yaml")
     ap.add_argument("--jobs", type=int, default=default_jobs())
+    ap.add_argument("--steps", nargs="+", type=float, default=list(STEPS))
+    ap.add_argument("--bases", nargs="+", choices=list(BASES), default=list(BASES))
     ap.add_argument("--out", type=Path, default=Path("docs/results/sensitivity"))
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout)
@@ -97,13 +99,14 @@ def main() -> int:
     base_cfg = load_config(args.config)
 
     jobs: list[Job] = []
-    for b, kw in BASES.items():
+    for b in args.bases:
+        kw = BASES[b]
         bcfg = replace(base_cfg, formation=replace(base_cfg.formation, **kw))
         jobs.append(Job(f"{b}_base", bcfg, tags={"base_variant": b, "param": "base", "step": 1.0,
                                                  "value": None}))
         for p, typ in PARAMS.items():
             v0 = get_param(bcfg, p)
-            for s in STEPS:
+            for s in args.steps:
                 if p == "formation.lookback_sessions" and s > 1:
                     continue
                 v = typ(round(v0 * s)) if typ is int else round(v0 * s, 6)
@@ -133,7 +136,7 @@ def main() -> int:
     verdict.to_csv(args.out / "sensitivity_summary.csv", index=False)
     chart(args.out, table)
     (args.out / "sensitivity.json").write_text(json.dumps(
-        {"steps": STEPS, "params": list(PARAMS), "summary": verdict.to_dict(orient="records"),
+        {"steps": args.steps, "params": list(PARAMS), "summary": verdict.to_dict(orient="records"),
          "runtime_seconds": time.time() - t0}, indent=2, default=float))
     log.info("done in %.0fs\n%s", time.time() - t0, verdict.to_string())
     return 0

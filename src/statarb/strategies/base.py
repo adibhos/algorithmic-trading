@@ -61,7 +61,9 @@ class MarketSnapshot:
 
     def genuine_log_price(self, symbols: list[str]) -> pd.Series:
         """Log total-return price, NaN unless today's price is a genuine observation."""
-        return np.log(self._row(self.panel.adj_close.where(self.panel.genuine), symbols))
+        price = self._row(self.panel.adj_close, symbols)
+        genuine = self._row(self.panel.genuine, symbols).fillna(False).astype(bool)
+        return np.log(price.where(genuine))      # one row, not the whole panel, per session
 
     def large_move(self, symbols: list[str]) -> pd.Series:
         return self._row(self.panel.large_move, symbols).fillna(False).astype(bool)

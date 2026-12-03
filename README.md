@@ -24,6 +24,16 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
   Exits-only meant a flat book, and a flat book could never recover the drawdown, so one variant stayed
   switched off for 7.5 years. It is fixed and covered by a regression test.
 
+- **Monte Carlo and robustness tests say the small positive result is luck.** The walk-forward forms pairs
+  on the trailing 12 months and trades month 13, rolling monthly. Random related pairs traded with the same
+  rules do as well (permutation p = 0.15, 0.62 after 2019). Moving the entry threshold or the window by 20%
+  erases or reverses the result. On synthetic markets the same pipeline finds a strong planted edge (94% of
+  pairs, Sharpe 1.2) and stays out when there is none, but misses a weak, slow-reverting one: its blind spot.
+- **A wider S&P 1500 search** (mid and small caps, liquidity-scaled costs) is the one lead: +10% over 15 years
+  without FDR control, positive before and after 2020. It is not adopted: it wasn't the pre-declared choice, its
+  bootstrap range includes zero, and mid-cap membership is survivorship-biased
+  ([details](docs/results.md#is-it-skill-or-luck-monte-carlo-and-robustness-tests)).
+
 The value here is the infrastructure and the discipline: point-in-time data, no look-ahead, honest costs, a
 pre-registered selection protocol and an untouched holdout. The conclusion it reaches is the one the
 literature does: daily-bar pairs trading on US large caps no longer pays after costs.
@@ -81,7 +91,10 @@ statarb run                            # download (Yahoo) + clean + validate ~52
 statarb report                         # data-quality summary
 statarb form                           # this month's pair-formation funnel
 statarb backtest --start 2012-01-03    # walk-forward backtest -> reports/<run>/
-pytest                                 # ~85 tests, synthetic data, no network
+python scripts/monte_carlo_study.py    # bootstrap, random-pair null, synthetic markets
+python scripts/sensitivity_study.py    # soft parameter test (each setting x0.8 .. x1.2)
+python scripts/universe_study.py       # S&P 500 vs S&P 1500 search (needs `universe history --index sp400 sp600`)
+pytest                                 # ~100 tests, synthetic data, no network
 ```
 
 All settings live in [config/pipeline.yaml](config/pipeline.yaml). Broker settings for live trading go in a
@@ -96,6 +109,8 @@ git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](con
 | Pairs strategy (Kalman hedge, turnover-limited signals, volatility-targeted sizing) | ✅ |
 | Risk manager and latched kill switch | ✅ |
 | Walk-forward backtester with IBKR costs, dividends, borrow; performance report | ✅ |
+| Monte Carlo (bootstrap, random-pair permutation test, synthetic markets) and soft parameter test | ✅ |
+| S&P 1500 search universe with liquidity-scaled costs | ✅ |
 | Parameter tuning by nested walk-forward with a held-out period | Planned |
 | Live / paper execution through IBKR using the same `EngineCore` | Planned |
 
@@ -105,13 +120,13 @@ git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](con
 src/statarb/
   config.py, cli.py    typed config (config/pipeline.yaml) and the `statarb` command
   data/                sources (Yahoo, IBKR), store, universe, calendar, cleaning, validation, repair, panel
-  analysis/            clustering, cointegration, mean reversion, performance statistics
+  analysis/            clustering, cointegration, mean reversion, performance statistics, Monte Carlo
   strategies/          base.py = strategy contract; pairs/ = formation, kalman, signals, strategy
   risk/                manager (limits), killswitch (levels), var (VaR / ES / stress, sizing)
-  engine/              costs, portfolio ledger, orders, core (shared session step), backtest, report
+  engine/              costs, portfolio ledger, orders, core (shared session step), backtest, report, study runner
 tests/                 pytest suite on synthetic data
 docs/                  results, methodology and decision log, architecture, data pipeline, code walkthrough
-scripts/               walk_forward_study.py: the pre-registered variant study behind docs/results.md
+scripts/               pre-registered studies behind docs/results.md: variants, Monte Carlo, sensitivity, universe
 ```
 
 The `.py` files in the repository root (`main.py`, `regime_engine.py`, `strategies/`, `backtest/`, ...) are an
@@ -123,6 +138,7 @@ for reference; the `statarb` package does not depend on them.
 - **Survivorship bias is reduced, not removed.** Free data has no prices for companies that left the index, so
   they cannot be traded in the backtest. Membership is rebuilt from each current member's date added, which
   stops the backtest from trading stocks before they joined the index, but delisted names are still missing.
+  The S&P 400 / 600 have no join dates at all, so the wider search is more biased than the S&P 500 one.
 - **Daily bars.** Fills at the next open use the opening print with an assumed half-spread and slippage, not
   intraday quotes; capacity and market impact beyond that are not modelled.
 - **Parameters are the textbook defaults**, set before running any backtest and not tuned on it.

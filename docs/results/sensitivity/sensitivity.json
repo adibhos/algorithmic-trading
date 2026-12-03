@@ -1,0 +1,141 @@
+{
+  "steps": [
+    0.8,
+    1.2
+  ],
+  "params": [
+    "signals.entry_z",
+    "signals.exit_z",
+    "signals.stop_z",
+    "signals.zscore_window",
+    "signals.max_holding_half_lives",
+    "formation.fdr_alpha",
+    "formation.max_half_life",
+    "formation.max_hurst",
+    "formation.min_cost_coverage",
+    "formation.lookback_sessions"
+  ],
+  "summary": [
+    {
+      "base_variant": "w252_bh05",
+      "param": "signals.entry_z",
+      "base_value": 2.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.03293206886951349,
+      "max_sharpe": 0.16936743923788958,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.15693851404229017,
+      "max_holdout_sharpe": -0.04375728805789631,
+      "holds": false
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "signals.exit_z",
+      "base_value": 0.5,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3732352672252107,
+      "max_sharpe": 0.4134864997214385,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.004036336204167389,
+      "max_holdout_sharpe": 0.10290927025570237,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "signals.stop_z",
+      "base_value": 4.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3545602399063601,
+      "max_sharpe": 0.582450139647319,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": 0.04873944489735208,
+      "max_holdout_sharpe": 0.2205116303713722,
+      "holds": false
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "signals.zscore_window",
+      "base_value": 63.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.13229737754693996,
+      "max_sharpe": 0.3677694326292952,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.002359176427306781,
+      "max_holdout_sharpe": 0.02176432639930352,
+      "holds": false
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "signals.max_holding_half_lives",
+      "base_value": 3.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3732352672252107,
+      "max_sharpe": 0.3732352672252107,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.004036336204167389,
+      "max_holdout_sharpe": -0.004036336204167389,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "formation.fdr_alpha",
+      "base_value": 0.05,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.29482764886352,
+      "max_sharpe": 0.3703392478751951,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.058501643749883814,
+      "max_holdout_sharpe": 0.2091897134442522,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "formation.max_half_life",
+      "base_value": 30.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3732352672252107,
+      "max_sharpe": 0.3732352672252107,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.004036336204167389,
+      "max_holdout_sharpe": -0.004036336204167389,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "formation.max_hurst",
+      "base_value": 0.45,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3732352672252107,
+      "max_sharpe": 0.3732352672252107,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.004036336204167389,
+      "max_holdout_sharpe": -0.004036336204167389,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "formation.min_cost_coverage",
+      "base_value": 2.5,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": 0.3732352672252107,
+      "max_sharpe": 0.3732352672252107,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.004036336204167389,
+      "max_holdout_sharpe": -0.004036336204167389,
+      "holds": true
+    },
+    {
+      "base_variant": "w252_bh05",
+      "param": "formation.lookback_sessions",
+      "base_value": 252.0,
+      "base_sharpe": 0.3732352672252107,
+      "min_sharpe": -0.3375039609909138,
+      "max_sharpe": -0.3375039609909138,
+      "base_holdout_sharpe": -0.004036336204167389,
+      "min_holdout_sharpe": -0.3299110845375563,
+      "max_holdout_sharpe": -0.3299110845375563,
+      "holds": false
+    }
+  ],
+  "runtime_seconds": 1199.4790062904358
+}

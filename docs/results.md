@@ -54,12 +54,108 @@ SPY over the same period: +648% total return, Sharpe 0.90, max drawdown -34%. Th
 43 round trips; 56% winners; average win $728 vs average loss $448 (profit factor 2.1); held 2.3 sessions on
 average; 40 closed at the profit target and 3 at the stop. Full tables: [results/chosen/summary.md](results/chosen/summary.md).
 
+## Is it skill or luck? Monte Carlo and robustness tests
+
+The walk-forward is a chain of monthly folds: **form pairs on the trailing 12 months, trade them in month 13,
+roll forward one month, repeat** (180 folds, 2012-2026; decision D-32 caps the window at 12 months because
+relationships between stocks drift). On top of that single path, three Monte Carlo tests and a soft parameter
+test ask whether the chosen strategy's small positive result is real. Code: `scripts/monte_carlo_study.py`,
+`scripts/sensitivity_study.py`, `scripts/universe_study.py`; data in [results/montecarlo](results/montecarlo),
+[results/sensitivity](results/sensitivity), [results/universe](results/universe).
+
+![monte carlo](results/montecarlo/montecarlo.png)
+
+**1. Bootstrap (how lucky was the path?).** 5,000 paths resampled from the real out-of-sample days in
+month-long blocks:
+
+| Rule | Actual Sharpe | Bootstrap 90% range | P(Sharpe > 0) | Total return 90% range |
+|---|---:|---:|---:|---:|
+| FDR 5% (chosen) | 0.37 | 0.02 to 0.74 | 96% | +0.0% to +1.8% |
+| raw p < 5% | -0.15 | -0.55 to 0.23 | 25% | -9.6% to +4.0% |
+
+On its own the chosen rule looks marginally positive, but the bootstrap only reshuffles the days that
+happened; it cannot tell whether the pairs were chosen well or just happened to work.
+
+**2. Random-pair null (does selection beat chance?).** The full walk-forward re-run 12 times per rule, each month
+trading the same number of pairs drawn at random from the same related-stock candidates, with identical rules,
+costs and risk limits:
+
+| Rule | Actual Sharpe 2012-26 / 2020+ | Random pairs, median | Permutation p-value 2012-26 / 2020+ |
+|---|---:|---:|---:|
+| FDR 5% (chosen) | 0.37 / 0.00 | 0.02 / 0.04 | 0.15 / 0.62 |
+| raw p < 5% | -0.15 / -0.25 | 0.03 / 0.00 | 0.69 / 0.92 |
+
+Random related pairs did as well as the funnel's picks: about one random run in seven matched the chosen rule
+over the full period, and half of them beat it in the 2020+ holdout. The selection shows **no detectable skill**.
+
+**3. Synthetic markets (can the method see an edge when one exists?).** The same walk-forward on simulated 4-year markets
+(4 sectors, related "noise" stocks sharing sector moves, 6 markets per cell):
+
+| Market | Pairs found / month (planted) | Share of planted pairs found | False pairs / month | Median Sharpe (FDR 5%) |
+|---|---:|---:|---:|---:|
+| Strong edge (half-life ~4 sessions) | 11.3 (12) | 94% | 0.03 | 1.16 |
+| Decaying edge (pairs break at random) | 6.3 (12) | 53% | 0.04 | 0.84 |
+| Weak edge (half-life ~14 sessions) | 1.0 (12) | **8%** | 0.02 | **-0.26** |
+| No edge | 0.03 (0) | | 0.03 | -0.27 (a handful of trades) |
+
+The method finds strong and decaying edges, profits from them, and picks almost no false pairs. With no edge it
+stays out. But it is **nearly blind to a weak edge**: a spread that halves in about three weeks does not pass
+the tests on 12 months of daily data, and the few pairs it does pick lose after costs. So "no edge found" on
+real data means no *fast-reverting* edge; slower relationships would need longer windows (ruled out by D-32)
+or more data per window (intraday bars).
+
+**4. Soft parameter test (does the result survive small changes?).** Each setting moved on its own by -20% and
++20% (formation window only down, to 10 months), full walk-forward each time:
+
+![sensitivity](results/sensitivity/sensitivity.png)
+
+| Setting | Base | -20% | +20% | Verdict |
+|---|---:|---:|---:|---|
+| entry z | 2.0 | 0.17 | 0.03 | **fragile** |
+| exit z | 0.5 | 0.41 | 0.37 | holds |
+| stop z | 4.0 | 0.58 | 0.35 | moves a lot |
+| z-score window | 63 | 0.37 | 0.13 | fragile |
+| time stop (half-lives) | 3.0 | 0.37 | 0.37 | no effect |
+| FDR alpha | 0.05 | 0.37 | 0.29 | holds |
+| max half-life, max Hurst, min cost coverage | | 0.37 | 0.37 | no effect (FDR already removes everything they would) |
+| formation window | 252 | **-0.34** (10 months) | (capped) | **flips sign** |
+
+Full-period Sharpe shown; base 0.37. The 2020+ Sharpe stays between -0.33 and +0.22 at every setting. The
+result is a spike, not a plateau: moving the entry threshold or the window by a fifth wipes it out or reverses it.
+
+**5. Wider search: S&P 1500 instead of S&P 500.** Adding the S&P MidCap 400 and SmallCap 600 (liquidity floor
+$10M/day, spreads scaled up to 5x for thinner names) more than doubles the search: about 925 eligible names and
+440 candidate pairs a month instead of 370 and 210.
+
+![universe](results/universe/universe.png)
+
+| Universe, rule | Sharpe 2012-26 | 2012-19 | 2020+ | Return | Round trips | Pairs / month | Bootstrap 90% range |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| S&P 500, FDR 5% (chosen) | 0.37 | 0.68 | 0.00 | +0.9% | 40 | 0.2 | 0.02 to 0.74 |
+| S&P 500, raw p < 5% | -0.15 | -0.01 | -0.25 | -2.7% | 881 | 6.2 | -0.55 to 0.23 |
+| S&P 1500, FDR 5% | -0.12 | 0.24 | -0.33 | -0.6% | 53 | 0.5 | -0.37 to 0.15 |
+| S&P 1500, raw p < 5% | 0.34 | 0.46 | 0.27 | +10.1% | 1,512 | 11.4 | -0.02 to 0.69 |
+
+The one encouraging line is the wider search without FDR control: positive in both periods, +10% over 15 years
+after costs. It is **not adopted**, for three reasons. It was not the pre-declared choice. Its bootstrap range
+still includes zero. And the S&P 400 / 600 members are today's members counted back to 2010 (Wikipedia gives
+no join dates), so the mid and small caps are survivors by construction, which flatters exactly this result. It
+is the lead worth testing properly: with survivorship-free mid-cap data and its own random-pair null.
+
+**Verdict.** All four checks agree with the holdout: the chosen rule's +0.9% over 15 years is consistent with
+luck. The bootstrap interval sits just above zero, but random pairs do as well, the result does not survive small
+parameter changes, and it vanishes after 2019. The machinery works where it should: on synthetic markets it finds
+strong edges and makes money, and with no edge it stays out. Its blind spot is slow reversion, which the
+synthetic test exposed; the S&P 1500 raw-p lead is the place to look next.
+
 ## A bug the backtest found
 
 The first study run left one variant switched off for 7.5 years. A 5% drawdown put the risk manager in REDUCE
 mode (exits only). The book went flat, and a flat book can never earn back to its old high, so the limit never
 cleared. Drawdown limits now reset their high-water mark after 21 flat sessions, and the reset is logged
 (decision D-31 in [methodology.md](methodology.md), with a regression test).
+
+The 504-session variants above were run before the 12-month cap (D-32) and are kept for the record only.
 
 ## What would be needed to make it tradable
 

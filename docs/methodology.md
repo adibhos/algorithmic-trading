@@ -354,15 +354,51 @@ Daily monitoring runs on the selected pairs:
   has been reviewed, keeping it switched off forever protects nothing; restarting the risk budget from current
   equity keeps the 5% / 10% limits meaningful for the next drawdown.
 
+### D-32 Formation window capped at 12 months; trade month 13, roll one month ✅
+- **Decision.** Every fold forms pairs on the trailing 252 sessions (12 months) at the first session of a
+  month, trades them for that month (month 13), then rolls forward one month and repeats. The config rejects
+  `lookback_sessions` above 252, so the 504-session variants of D-30 are retired.
+- **Why.** Relationships between stocks change with market conditions (rates, sector rotations, mergers); a
+  pair fitted on two years can be stale for half of its data. The D-30 study is kept as run, but its 504-session
+  holdout numbers are not an argument for longer windows because they were not chosen on development data.
+
+### D-33 Expanded search universe: S&P 1500 with liquidity-scaled costs ✅
+- **Decision.** The search can include the S&P MidCap 400 and SmallCap 600. In that mode the liquidity floor
+  drops to $10M/day and the assumed spread scales with liquidity: 3 bp x sqrt($50M / trailing median $ volume),
+  between 1x and 5x. `formation.spread_model: liquidity` applies the same spreads in the cost gate and in fills.
+- **Why.** More names means more candidate pairs, but thinner names cost more to trade; pricing them at large-cap
+  spreads would manufacture an edge. The S&P 400/600 pages publish no join dates, so their members count from the
+  start of the data: survivorship bias is larger there than for the S&P 500, and results say so.
+
+### D-34 Monte Carlo on top of the walk-forward ✅
+- **Decision.** Three tests (`scripts/monte_carlo_study.py`, `analysis/montecarlo.py`):
+  1. *Bootstrap*: resample the out-of-sample daily returns in blocks (mean one month) into 5,000 paths for
+     confidence intervals on Sharpe, total return and drawdown.
+  2. *Random-pair null*: re-run the full walk-forward with each month's pairs drawn at random from the same
+     related-stock candidates, the same number as the real funnel picked, with identical trading, costs and
+     risk. The real result's rank among those runs is a permutation p-value for "selection beats chance".
+  3. *Synthetic markets*: the same walk-forward on simulated markets with a strong, a weak, a decaying, and no
+     edge, measuring detection rate, false pairs and Sharpe when the right answer is known.
+- **Why.** One backtest path cannot say whether a result is skill or luck (1, 2), or whether a flat result means
+  "no edge" or "a method that could not find one" (3).
+
+### D-35 Soft parameter test ✅
+- **Decision.** Move each of ten parameters on its own to x0.8, x0.9, x1.1 and x1.2 (window only downwards) and
+  re-run the walk-forward (`scripts/sensitivity_study.py`). A parameter "holds" if the Sharpe ratio keeps its
+  sign and moves by less than half its base value (or 0.1) at every step. Results do not feed back into the
+  defaults (that would be tuning on the full sample).
+- **Why.** A real effect sits on a plateau; one that appears only at the chosen values is noise. This answers
+  Q-3's "report sensitivity tables, not just the best value".
+
 ---
 
 ## Open questions (to settle in walk-forward)
 
 | ID | Question | How to decide |
 |---|---|---|
-| Q-1 | *(studied in D-30)* Formation window: 252 sessions vs 504+ (more statistical power vs staler relationships) | Out-of-sample Sharpe and pair survival rate by window length |
+| Q-1 | *(studied in D-30; capped at 12 months by D-32)* Formation window: 252 sessions vs 504+ (more statistical power vs staler relationships) | Out-of-sample Sharpe and pair survival rate by window length |
 | Q-2 | *(studied in D-30)* FDR 5% vs 10%; both-order EG vs better-order EG | Out-of-sample hit rate of selected pairs; not in-sample counts |
-| Q-3 | Entry/exit z, δ, rebalance band | Nested walk-forward; report sensitivity tables, not just the best value |
+| Q-3 | *(sensitivity in D-35)* Entry/exit z, δ, rebalance band | Nested walk-forward; report sensitivity tables, not just the best value |
 | Q-4 | Kalman forecast-error z vs rolling z-score of the spread | Same walk-forward comparison |
 | Q-5 | Survivorship: free data has no delisted names | Report the `empty` count from ingest; consider Norgate or CRSP |
 | Q-6 | Live spread input | IBKR `reqMktData` snapshots at formation time replace `assumed_spread_bps` |
