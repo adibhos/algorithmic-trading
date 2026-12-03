@@ -1,0 +1,51 @@
+{
+  "meta": {
+    "commit": "089782c",
+    "start": "2012-01-03",
+    "end": "2026-12-02",
+    "fill": "next_open",
+    "notes": [
+      "Variant w252_bh05: {'lookback_sessions': 252, 'multiple_testing': 'bh', 'fdr_alpha': 0.05}"
+    ]
+  },
+  "metrics": {
+    "start_equity": 1000000.0,
+    "end_equity": 1008979.9657891599,
+    "years": 14.880952380952381,
+    "total_return": 0.008979965789159827,
+    "cagr": 0.000600940809182493,
+    "ann_volatility": 0.0017403623097982496,
+    "sharpe": 0.3460628477265057,
+    "sortino": 0.09416416366711744,
+    "max_drawdown": -0.0035163356288751,
+    "max_drawdown_sessions": 1535.0,
+    "calmar": 0.17089972989146604,
+    "best_day": 0.0022458826273092924,
+    "worst_day": -0.001957564857993921,
+    "pct_positive_days": 0.020266666666666665,
+    "pct_positive_months": 0.09497206703910614,
+    "beta_to_benchmark": 7.56748847028172e-06,
+    "correlation_to_benchmark": 0.0007215700374525408,
+    "alpha_annual": 0.0006011469166843041,
+    "benchmark_total_return": 6.477459723005275,
+    "benchmark_cagr": 0.1447648194003328,
+    "benchmark_max_drawdown": -0.33717239100465846,
+    "benchmark_sharpe": 0.8980939164077396,
+    "avg_gross_leverage": 0.002662003109605972,
+    "avg_net_exposure": -4.508080896599947e-05,
+    "avg_positions": 0.026392961876832845,
+    "total_costs": 4349.591705315411,
+    "total_borrow": 54.62872809641891,
+    "total_dividends_net": 317.52000000000004,
+    "costs_pct_of_start_equity": 0.004404220433411829,
+    "sessions_not_normal": 0.0,
+    "round_trips": 43.0,
+    "trades_per_year": 2.8895999999999997,
+    "win_rate": 0.5581395348837209,
+    "avg_win": 728.4813548584549,
+    "avg_loss": -447.5571961811806,
+    "profit_factor": 2.056020956448966,
+    "avg_holding_sessions": 2.302325581395349,
+    "median_return_on_gross": 0.0006756696148770412
+  }
+}

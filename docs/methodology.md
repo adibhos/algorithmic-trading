@@ -344,6 +344,16 @@ Daily monitoring runs on the selected pairs:
 - **Why.** Six variants is few enough that the choice cannot be much of an overfit, and the raw-p baseline
   measures directly what false-discovery control is worth out of sample.
 
+### D-31 Drawdown limits reset after a flat cooling-off period ✅
+- **Problem found by the backtest.** Drawdown is measured from the high-water mark. At REDUCE the strategy may
+  only close positions, so the book goes flat, and a flat book can never earn back to the old high: the limit
+  never clears. One study variant sat at REDUCE for 7.5 years. The same trap re-trips FLATTEN after every reset.
+- **Decision.** Once the book has been flat for `drawdown_rebase_sessions` (21) while in drawdown, the
+  high-water mark resets to current equity and the reset is logged as a risk event.
+- **Why.** The limit exists to stop a losing strategy from adding risk. Once nothing is at risk and the loss
+  has been reviewed, keeping it switched off forever protects nothing; restarting the risk budget from current
+  equity keeps the 5% / 10% limits meaningful for the next drawdown.
+
 ---
 
 ## Open questions (to settle in walk-forward)

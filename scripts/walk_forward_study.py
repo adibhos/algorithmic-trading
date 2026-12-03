@@ -105,6 +105,18 @@ def plot_variants(study: Path, out: Path, chosen: str) -> None:
     plt.close(fig)
 
 
+def publish(args: argparse.Namespace, chosen: str) -> None:
+    """Variants chart plus the chosen run's report, copied to the docs folder."""
+    study = Path(load_config(args.config).backtest.out_dir) / "study"
+    plot_variants(study, args.out, chosen)
+    dst = args.out / "chosen"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in ("summary.md", "metrics.json", "annual_returns.csv", "exits.csv", "formations.csv",
+              "equity_curve.png", "exposure.png", "trade_returns.png"):
+        if (study / chosen / f).exists():
+            shutil.copy2(study / chosen / f, dst / f)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/pipeline.yaml")
@@ -126,6 +138,7 @@ def main() -> int:
     (args.out / "study.json").write_text(json.dumps({"chosen": chosen, "rule": "max development Sharpe, "
                                                      "default unless positive", "dev_end": str(DEV_END.date()),
                                                      "variants": VARIANTS}, indent=2), encoding="utf-8")
+    publish(args, chosen)
     print(f"\nchosen on development Sharpe: {chosen}")
     print(table.round(4).to_string(index=False))
     return 0

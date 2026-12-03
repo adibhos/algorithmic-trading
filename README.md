@@ -5,7 +5,28 @@ survivorship-aware price database, selects statistically robust pairs every mont
 adaptive hedge ratio under an independent risk manager, and evaluates the whole loop in a **walk-forward
 backtest** that runs the same code a live engine would. Execution target: Interactive Brokers.
 
-<!-- RESULTS -->
+## Results in brief
+
+Walk-forward backtest on S&P 500 stocks, 2012–2026: $1M capital, next-open fills, IBKR costs, borrow fees
+and dividends. Six variants of the pair-selection rules were fixed in advance. One was chosen on 2012–2019
+only, and 2020 onward was held out for evaluation ([full write-up](docs/results.md)).
+
+![variants](docs/results/variants.png)
+
+- **Rigorous selection finds very few tradable pairs.** About 200 related candidates are tested each month,
+  and with false-discovery control an average of 0.3 pass. The chosen variant made **+0.9% over 15 years with
+  a -0.35% worst drawdown and zero market beta**. Its development Sharpe of 0.68 fell to 0.01 out of sample,
+  so there is no evidence of an edge worth trading.
+- **Skipping multiple-testing control loses money.** The same machinery without it trades about 870 times,
+  wins 55–56% of trades, and still loses 1.9–3.8% once ~$80k of costs are paid. The selected pairs pass the
+  5% test about as often as chance alone predicts.
+- **The backtest caught a real risk-management bug.** A drawdown limit put the strategy in exits-only mode.
+  Exits-only meant a flat book, and a flat book could never recover the drawdown, so one variant stayed
+  switched off for 7.5 years. It is fixed and covered by a regression test.
+
+The value here is the infrastructure and the discipline: point-in-time data, no look-ahead, honest costs, a
+pre-registered selection protocol and an untouched holdout. The conclusion it reaches is the one the
+literature does: daily-bar pairs trading on US large caps no longer pays after costs.
 
 ## How it works
 
@@ -43,6 +64,7 @@ backtest** that runs the same code a live engine would. Execution target: Intera
 6. **One engine for backtest and live.** `EngineCore.step` is the whole decision loop; the backtester only adds
    a clock, simulated fills, dividends and borrow fees. What is tested is what would trade.
 
+Backtest results and how they were obtained: [docs/results.md](docs/results.md).
 Design decisions and the alternatives rejected are logged in [docs/methodology.md](docs/methodology.md);
 a plain-English tour of every module is in [docs/code_walkthrough.md](docs/code_walkthrough.md).
 
@@ -88,7 +110,8 @@ src/statarb/
   risk/                manager (limits), killswitch (levels), var (VaR / ES / stress, sizing)
   engine/              costs, portfolio ledger, orders, core (shared session step), backtest, report
 tests/                 pytest suite on synthetic data
-docs/                  methodology and decision log, architecture, data pipeline, code walkthrough, results
+docs/                  results, methodology and decision log, architecture, data pipeline, code walkthrough
+scripts/               walk_forward_study.py: the pre-registered variant study behind docs/results.md
 ```
 
 The `.py` files in the repository root (`main.py`, `regime_engine.py`, `strategies/`, `backtest/`, ...) are an
