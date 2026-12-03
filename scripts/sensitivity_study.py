@@ -13,7 +13,7 @@ Protocol (fixed before running):
   the sign of the base value at every step and moves by less than half of its base magnitude
   (or by less than 0.1, for base values near zero). Nothing here feeds back into the defaults.
 
-Usage:  python scripts/sensitivity_study.py [--jobs 10]
+Usage:  python scripts/sensitivity_study.py [--jobs 10] [--universe sp1500] [--bases w252_raw05]
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 from statarb.config import PipelineConfig, load_config
-from statarb.engine.study import Job, default_jobs, run_jobs, warm_formation_cache
+from statarb.engine.study import Job, default_jobs, run_jobs, universe_cfg, warm_formation_cache
 
 log = logging.getLogger("sensitivity")
 BASES = {"w252_bh05": {"multiple_testing": "bh", "fdr_alpha": 0.05},
@@ -91,12 +91,15 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=default_jobs())
     ap.add_argument("--steps", nargs="+", type=float, default=list(STEPS))
     ap.add_argument("--bases", nargs="+", choices=list(BASES), default=list(BASES))
-    ap.add_argument("--out", type=Path, default=Path("docs/results/sensitivity"))
+    ap.add_argument("--universe", choices=["sp500", "sp1500"], default="sp500")
+    ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
+    if args.out is None:
+        args.out = Path("docs/results/sensitivity" + ("" if args.universe == "sp500" else f"_{args.universe}"))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout)
     args.out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    base_cfg = load_config(args.config)
+    base_cfg = universe_cfg(load_config(args.config), args.universe)
 
     jobs: list[Job] = []
     for b in args.bases:

@@ -27,20 +27,12 @@ import numpy as np
 import pandas as pd
 
 from statarb.analysis.montecarlo import bootstrap_paths, summarize_distribution
-from statarb.config import PipelineConfig, load_config
-from statarb.engine.study import Job, default_jobs, run_jobs, warm_formation_cache
+from statarb.config import load_config
+from statarb.engine.study import Job, default_jobs, run_jobs, universe_cfg, warm_formation_cache
 
 log = logging.getLogger("universe")
 RULES = {"bh05": {"multiple_testing": "bh", "fdr_alpha": 0.05},
          "raw05": {"multiple_testing": "none", "fdr_alpha": 0.05}}
-
-
-def universe_cfg(cfg: PipelineConfig, universe: str) -> PipelineConfig:
-    if universe == "sp500":
-        return cfg
-    return replace(cfg, backtest=replace(cfg.backtest, indices=("sp500", "sp400", "sp600")),
-                   filters=replace(cfg.filters, min_median_dollar_volume=10_000_000.0),
-                   formation=replace(cfg.formation, spread_model="liquidity"))
 
 
 def main() -> int:

@@ -142,6 +142,26 @@ still includes zero. And the S&P 400 / 600 members are today's members counted b
 no join dates), so the mid and small caps are survivors by construction, which flatters exactly this result. It
 is the lead worth testing properly: with survivorship-free mid-cap data and its own random-pair null.
 
+**6. Testing the S&P 1500 lead.** The raw-p S&P 1500 rule got the same three checks as the chosen rule
+(`monte_carlo_study.py --universe sp1500`, `sensitivity_study.py --universe sp1500`,
+`universe_attribution.py`):
+
+| Check | Result |
+|---|---|
+| Random-pair null (30 runs) | p = 0.13 over 2012-26, **0.03 in 2012-19** (beat every random run), 0.23 after 2019. Random pairs from the same candidates: median Sharpe -0.06 |
+| Soft parameter test (±20%) | **7 of 10 settings hold** and the Sharpe stays positive in every run (0.03 to 0.39). Fragile spots: entry threshold +20% (0.03), z-score window +20% (0.16), formation window -20% (0.09) |
+| Where the profit comes from | Closed trades net **+$98k**. Pairs of two mid/small caps: **+$95k** (533 trips, 59% wins). One mid/small leg: +$11k. Two S&P 500 stocks: **-$8k** (574 trips) |
+
+![sensitivity sp1500](results/sensitivity_sp1500/sensitivity.png)
+
+This is a much better-behaved result than the chosen rule: a plateau rather than a spike, and a selection that
+beats random pairs before 2020. But essentially all of the profit comes from pairs of mid and small caps,
+which is exactly the part of the data built from today's index members. A pair of two companies that both
+survived to 2026 and stayed in the index is more likely to have kept moving together, so survivorship bias
+flatters this result most. The large-cap pairs, where membership is point-in-time, lose a little money.
+So the lead is still open: it can only be confirmed or killed with survivorship-free mid- and small-cap
+history (CRSP or Norgate), re-run without changing anything else.
+
 **Verdict.** All four checks agree with the holdout: the chosen rule's +0.9% over 15 years is consistent with
 luck. The bootstrap interval sits just above zero, but random pairs do as well, the result does not survive small
 parameter changes, and it vanishes after 2019. The machinery works where it should: on synthetic markets it finds

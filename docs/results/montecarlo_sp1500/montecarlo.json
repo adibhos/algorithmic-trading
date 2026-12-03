@@ -1,0 +1,165 @@
+{
+  "protocol": {
+    "universe": "sp1500",
+    "formation_window_sessions": 252,
+    "test": "following month",
+    "roll": "1 month",
+    "dev_end": "2019-12-31",
+    "bootstrap_paths": 5000,
+    "bootstrap_mean_block_sessions": 21,
+    "null_runs_per_base": 30,
+    "synthetic_runs_per_cell": 0
+  },
+  "actual": {
+    "w252_bh05": {
+      "name": "w252_bh05",
+      "strategy": "pairs",
+      "seed": 0,
+      "base": "w252_bh05",
+      "full_total_return": -0.005927639158439635,
+      "full_cagr": -0.0003994428392344318,
+      "full_ann_volatility": 0.0032590560200488495,
+      "full_sharpe": -0.12095866749302474,
+      "full_max_drawdown": -0.016169337097854952,
+      "full_round_trips": 53.0,
+      "full_win_rate": 0.4716981132075472,
+      "full_avg_gross_leverage": 0.004248335129764211,
+      "full_total_costs": 5764.599848363641,
+      "dev_total_return": 0.0038121665281383166,
+      "dev_cagr": 0.00047691104852076727,
+      "dev_ann_volatility": 0.0019960034656238313,
+      "dev_sharpe": 0.2398731436157344,
+      "dev_max_drawdown": -0.0021653543743378467,
+      "dev_round_trips": 25.0,
+      "dev_win_rate": 0.52,
+      "dev_avg_gross_leverage": 0.0029808260915201727,
+      "dev_total_costs": 2610.3480558047586,
+      "holdout_total_return": -0.009702816932638525,
+      "holdout_cagr": -0.0014127234828601454,
+      "holdout_ann_volatility": 0.004278635706151294,
+      "holdout_sharpe": -0.3282739621416118,
+      "holdout_max_drawdown": -0.01537188243648302,
+      "holdout_round_trips": 28.0,
+      "holdout_win_rate": 0.42857142857142855,
+      "holdout_avg_gross_leverage": 0.005714826322948229,
+      "holdout_total_costs": 3154.2517925588827,
+      "avg_pairs_selected": 0.45555555555555555
+    },
+    "w252_raw05": {
+      "name": "w252_raw05",
+      "strategy": "pairs",
+      "seed": 0,
+      "base": "w252_raw05",
+      "full_total_return": 0.10109919840192494,
+      "full_cagr": 0.00649294998142369,
+      "full_ann_volatility": 0.019536534288771168,
+      "full_sharpe": 0.34104192341573286,
+      "full_max_drawdown": -0.03717977325710231,
+      "full_round_trips": 1512.0,
+      "full_win_rate": 0.576058201058201,
+      "full_avg_gross_leverage": 0.1384424375709817,
+      "full_total_costs": 171761.9634675079,
+      "dev_total_return": 0.05487275543780745,
+      "dev_cagr": 0.006716576777184402,
+      "dev_ann_volatility": 0.014717185508110029,
+      "dev_sharpe": 0.46220463751797863,
+      "dev_max_drawdown": -0.03245275106329293,
+      "dev_round_trips": 656.0,
+      "dev_win_rate": 0.573170731707317,
+      "dev_avg_gross_leverage": 0.10670892242509315,
+      "dev_total_costs": 76437.37932066835,
+      "holdout_total_return": 0.04382181900691129,
+      "holdout_cagr": 0.0062380055492312625,
+      "holdout_ann_volatility": 0.023940369354771993,
+      "holdout_sharpe": 0.27172148666750706,
+      "holdout_max_drawdown": -0.03717977325710231,
+      "holdout_round_trips": 856.0,
+      "holdout_win_rate": 0.5782710280373832,
+      "holdout_avg_gross_leverage": 0.1751576948875589,
+      "holdout_total_costs": 95324.58414683957,
+      "avg_pairs_selected": 11.433333333333334
+    }
+  },
+  "bootstrap": {
+    "w252_bh05": {
+      "p05": {
+        "sharpe": -0.36608654385259837,
+        "total_return": -0.019078053845485304,
+        "max_drawdown": -0.022981769629166537
+      },
+      "median": {
+        "sharpe": -0.11704811558237421,
+        "total_return": -0.005572168205717487,
+        "max_drawdown": -0.011987329366250354
+      },
+      "p95": {
+        "sharpe": 0.1506607168953079,
+        "total_return": 0.0065277874279358545,
+        "max_drawdown": -0.0057882997705146705
+      },
+      "prob_positive": {
+        "sharpe": 0.234,
+        "total_return": 0.2304,
+        "max_drawdown": 0.0
+      }
+    },
+    "w252_raw05": {
+      "p05": {
+        "sharpe": -0.02463057428843457,
+        "total_return": -0.009692777381242829,
+        "max_drawdown": -0.08330113082759981
+      },
+      "median": {
+        "sharpe": 0.3343331549716118,
+        "total_return": 0.09878646836402571,
+        "max_drawdown": -0.04496436121436248
+      },
+      "p95": {
+        "sharpe": 0.6889614856304253,
+        "total_return": 0.21812074616048263,
+        "max_drawdown": -0.027681806116885827
+      },
+      "prob_positive": {
+        "sharpe": 0.9366,
+        "total_return": 0.9304,
+        "max_drawdown": 0.0
+      }
+    }
+  },
+  "folds": {
+    "w252_bh05": {
+      "folds": 180,
+      "months_with_pairs": 49,
+      "positive_months": 0.10555555555555556,
+      "mean_month_return": -3.287963712372524e-05
+    },
+    "w252_raw05": {
+      "folds": 180,
+      "months_with_pairs": 180,
+      "positive_months": 0.6,
+      "mean_month_return": 0.0005479047568037422
+    }
+  },
+  "permutation": {
+    "w252_bh05": {
+      "p_full_sharpe": 0.6451612903225806,
+      "p_dev_sharpe": 0.16129032258064516,
+      "p_holdout_sharpe": 0.8709677419354839,
+      "null_median_full_sharpe": -0.05070746253543559,
+      "null_median_dev_sharpe": -0.06882843419981959,
+      "null_median_holdout_sharpe": 0.032216890318185275,
+      "null_runs": 30
+    },
+    "w252_raw05": {
+      "p_full_sharpe": 0.12903225806451613,
+      "p_dev_sharpe": 0.03225806451612903,
+      "p_holdout_sharpe": 0.22580645161290322,
+      "null_median_full_sharpe": -0.05554945384243317,
+      "null_median_dev_sharpe": -0.2030857580177376,
+      "null_median_holdout_sharpe": 0.01911769693119,
+      "null_runs": 30
+    }
+  },
+  "synthetic": [],
+  "runtime_seconds": 3835.0365097522736
+}

@@ -57,6 +57,19 @@ def _quiet() -> None:
     logging.getLogger().setLevel(logging.WARNING)
 
 
+def universe_cfg(cfg: PipelineConfig, universe: str) -> PipelineConfig:
+    """``sp500`` = the configured universe; ``sp1500`` adds the MidCap 400 and SmallCap 600 with a
+    $10M/day liquidity floor and the liquidity spread model (D-33)."""
+    from dataclasses import replace
+    if universe == "sp500":
+        return cfg
+    if universe != "sp1500":
+        raise ValueError(f"unknown universe {universe!r}")
+    return replace(cfg, backtest=replace(cfg.backtest, indices=("sp500", "sp400", "sp600")),
+                   filters=replace(cfg.filters, min_median_dollar_volume=10_000_000.0),
+                   formation=replace(cfg.formation, spread_model="liquidity"))
+
+
 def formation_dates(sessions: pd.DatetimeIndex, start, end) -> list[pd.Timestamp]:
     """First session of every month in [start, end]: the walk-forward re-formation dates."""
     s = sessions[(sessions >= pd.Timestamp(start)) & (sessions <= pd.Timestamp(end))]

@@ -586,6 +586,7 @@ setting those stages use, the tradable names and a checksum of their prices, so 
 | `monte_carlo_study.py` | Bootstrap confidence intervals, random-pair permutation test, synthetic markets (D-34) |
 | `sensitivity_study.py` | Does each result hold when a parameter moves 10-20% (D-35)? |
 | `universe_study.py` | Does searching the S&P 1500 instead of the S&P 500 find better pairs (D-33)? |
+| `universe_attribution.py` | Splits the S&P 1500 result's trade P&L by large-cap vs mid/small-cap legs |
 
 ---
 

@@ -13,6 +13,7 @@ month 13, roll forward one month, repeat (2012 -> today). Three Monte Carlo test
                   the answer is known, i.e. the method's power and its false-positive rate.
 
 Usage:  python scripts/monte_carlo_study.py [--null-runs 50] [--synthetic-runs 24] [--jobs 10]
+        python scripts/monte_carlo_study.py --universe sp1500 --synthetic-runs 0   (S&P 1500 search)
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from statarb.analysis.montecarlo import (
     summarize_distribution,
 )
 from statarb.config import load_config
-from statarb.engine.study import DEV_END, Job, default_jobs, run_jobs, warm_formation_cache
+from statarb.engine.study import DEV_END, Job, default_jobs, run_jobs, universe_cfg, warm_formation_cache
 
 log = logging.getLogger("montecarlo")
 BASES = {   # the two selection rules from the variant study: with and without FDR control
@@ -75,8 +76,15 @@ def chart(out: Path, boot: dict, null: pd.DataFrame, actual: dict, synth: pd.Dat
     ax.legend(fontsize=7)
 
     ax = axes[2]
+    if synth.empty:
+        ax.set_axis_off()
+        fig.tight_layout()
+        fig.savefig(out / "montecarlo.png", dpi=130)
+        plt.close(fig)
+        return
     order = list(SCENARIOS)
-    data = [synth.loc[(synth["scenario"] == s) & (synth["base"] == "w252_bh05"), "full_sharpe"] for s in order]
+    data = [synth.loc[(synth["scenario"] == s) & (synth["base"] == "w252_bh05"), "full_sharpe"].dropna()
+            for s in order]   # no-edge runs that never trade have no Sharpe ratio
     ax.boxplot(data, tick_labels=order)
     ax.axhline(0, color="black", lw=0.8)
     ax.set_title("3. Synthetic markets with a known answer\n(BH 5% rules, 4 years each)")
@@ -93,11 +101,14 @@ def main() -> int:
     ap.add_argument("--synthetic-runs", type=int, default=24)
     ap.add_argument("--paths", type=int, default=5000)
     ap.add_argument("--jobs", type=int, default=default_jobs())
-    ap.add_argument("--out", type=Path, default=Path("docs/results/montecarlo"))
+    ap.add_argument("--universe", choices=["sp500", "sp1500"], default="sp500")
+    ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
+    if args.out is None:
+        args.out = Path("docs/results/montecarlo" + ("" if args.universe == "sp500" else f"_{args.universe}"))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout)
     args.out.mkdir(parents=True, exist_ok=True)
-    base_cfg = load_config(args.config)
+    base_cfg = universe_cfg(load_config(args.config), args.universe)
     cfgs = {n: replace(base_cfg, formation=replace(base_cfg.formation, **kw)) for n, kw in BASES.items()}
     t0 = time.time()
 
@@ -141,11 +152,14 @@ def main() -> int:
     log.info("null done (%.0fs)", time.time() - t0)
 
     # synthetic markets -------------------------------------------------------------------------
-    jobs = [Job(f"{sc}_{n}_{s}", cfgs[n], seed=s, synthetic=spec, tags={"scenario": sc, "base": n})
-            for sc, spec in SCENARIOS.items() for n in cfgs for s in range(args.synthetic_runs)]
-    synth = pd.DataFrame(run_jobs(jobs, args.jobs))
-    synth.to_csv(args.out / "synthetic_runs.csv", index=False)
-    synth_table = synth.groupby(["scenario", "base"]).agg(
+    synth = pd.DataFrame(columns=["scenario", "base", "full_sharpe", "detection_rate", "false_pairs_per_month",
+                                  "avg_pairs_selected"])
+    if args.synthetic_runs and args.universe == "sp500":     # synthetic markets do not depend on the universe
+        jobs = [Job(f"{sc}_{n}_{s}", cfgs[n], seed=s, synthetic=spec, tags={"scenario": sc, "base": n})
+                for sc, spec in SCENARIOS.items() for n in cfgs for s in range(args.synthetic_runs)]
+        synth = pd.DataFrame(run_jobs(jobs, args.jobs))
+        synth.to_csv(args.out / "synthetic_runs.csv", index=False)
+    synth_table = pd.DataFrame() if synth.empty else synth.groupby(["scenario", "base"]).agg(
         runs=("full_sharpe", "size"), median_sharpe=("full_sharpe", "median"),
         p05_sharpe=("full_sharpe", lambda x: x.quantile(0.05)),
         share_positive=("full_sharpe", lambda x: (x > 0).mean()),
@@ -156,7 +170,8 @@ def main() -> int:
 
     chart(args.out, boot, null, actual, synth)
     summary = {
-        "protocol": {"formation_window_sessions": base_cfg.formation.lookback_sessions, "test": "following month",
+        "protocol": {"universe": args.universe,
+                     "formation_window_sessions": base_cfg.formation.lookback_sessions, "test": "following month",
                      "roll": "1 month", "dev_end": str(DEV_END.date()), "bootstrap_paths": args.paths,
                      "bootstrap_mean_block_sessions": 21, "null_runs_per_base": args.null_runs,
                      "synthetic_runs_per_cell": args.synthetic_runs},

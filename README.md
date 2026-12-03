@@ -30,9 +30,10 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
   erases or reverses the result. On synthetic markets the same pipeline finds a strong planted edge (94% of
   pairs, Sharpe 1.2) and stays out when there is none, but misses a weak, slow-reverting one: its blind spot.
 - **A wider S&P 1500 search** (mid and small caps, liquidity-scaled costs) is the one lead: +10% over 15 years
-  without FDR control, positive before and after 2020. It is not adopted: it wasn't the pre-declared choice, its
-  bootstrap range includes zero, and mid-cap membership is survivorship-biased
-  ([details](docs/results.md#is-it-skill-or-luck-monte-carlo-and-robustness-tests)).
+  without FDR control, positive before and after 2020. It survives ±20% parameter changes (7 of 10 settings
+  hold, never negative) and beats random pairs before 2020 (p = 0.03), but not after (p = 0.23). Nearly all of
+  its profit comes from mid/small-cap pairs, whose index membership is survivorship-biased, so it stays an
+  open lead, not an adopted result ([details](docs/results.md#is-it-skill-or-luck-monte-carlo-and-robustness-tests)).
 
 The value here is the infrastructure and the discipline: point-in-time data, no look-ahead, honest costs, a
 pre-registered selection protocol and an untouched holdout. The conclusion it reaches is the one the
@@ -94,6 +95,8 @@ statarb backtest --start 2012-01-03    # walk-forward backtest -> reports/<run>/
 python scripts/monte_carlo_study.py    # bootstrap, random-pair null, synthetic markets
 python scripts/sensitivity_study.py    # soft parameter test (each setting x0.8 .. x1.2)
 python scripts/universe_study.py       # S&P 500 vs S&P 1500 search (needs `universe history --index sp400 sp600`)
+python scripts/universe_attribution.py # S&P 1500 profit split: large-cap vs mid/small-cap pairs
+# the Monte Carlo and sensitivity scripts take --universe sp1500
 pytest                                 # ~100 tests, synthetic data, no network
 ```
 
