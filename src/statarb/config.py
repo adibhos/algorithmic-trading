@@ -176,6 +176,8 @@ class RiskConfig:
     daily_loss_reduce_pct: float = 0.02      # -> REDUCE (no new entries)
     drawdown_reduce_pct: float = 0.05        # from high-water mark -> REDUCE
     drawdown_flatten_pct: float = 0.10       # -> FLATTEN, latched until a human resets
+    # Flat this long while in drawdown -> high-water mark resets to current equity (avoids a REDUCE deadlock)
+    drawdown_rebase_sessions: int = 21
     # Operational
     on_strategy_error: str = "halt"          # halt | flatten
     max_orders_per_bar: int = 60             # more means a runaway loop -> HALT

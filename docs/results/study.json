@@ -1,0 +1,37 @@
+{
+  "chosen": "w252_bh05",
+  "rule": "max development Sharpe, default unless positive",
+  "dev_end": "2019-12-31",
+  "variants": {
+    "w252_bh05": {
+      "lookback_sessions": 252,
+      "multiple_testing": "bh",
+      "fdr_alpha": 0.05
+    },
+    "w252_bh10": {
+      "lookback_sessions": 252,
+      "multiple_testing": "bh",
+      "fdr_alpha": 0.1
+    },
+    "w252_raw05": {
+      "lookback_sessions": 252,
+      "multiple_testing": "none",
+      "fdr_alpha": 0.05
+    },
+    "w504_bh05": {
+      "lookback_sessions": 504,
+      "multiple_testing": "bh",
+      "fdr_alpha": 0.05
+    },
+    "w504_bh10": {
+      "lookback_sessions": 504,
+      "multiple_testing": "bh",
+      "fdr_alpha": 0.1
+    },
+    "w504_raw05": {
+      "lookback_sessions": 504,
+      "multiple_testing": "none",
+      "fdr_alpha": 0.05
+    }
+  }
+}

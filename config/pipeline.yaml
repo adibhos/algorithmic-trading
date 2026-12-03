@@ -96,6 +96,7 @@ risk:                           # limits enforced by risk/manager.py (D-16, D-17
   daily_loss_reduce_pct: 0.02   # REDUCE
   drawdown_reduce_pct: 0.05     # REDUCE
   drawdown_flatten_pct: 0.10    # FLATTEN, latched until `statarb risk reset`
+  drawdown_rebase_sessions: 21  # flat this long in drawdown -> high-water mark resets (no REDUCE deadlock)
   # operational
   on_strategy_error: halt       # halt | flatten
   max_orders_per_bar: 60

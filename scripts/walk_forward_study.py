@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import shutil
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -78,6 +79,30 @@ def run_variant(args: tuple[str, str]) -> tuple[str, dict, str]:
             "holdout": period_metrics(r, DEV_END + pd.Timedelta(days=1), None),
             "full": period_metrics(r, None, None)}
     return name, rows, f"{time.time() - t0:.0f}s"
+
+
+def plot_variants(study: Path, out: Path, chosen: str) -> None:
+    """Growth of $1 for every variant, with the development / holdout boundary marked."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    for name in VARIANTS:
+        d = pd.read_csv(study / name / "daily.csv", index_col=0, parse_dates=True)["equity"]
+        ax.plot(d.index, d / d.iloc[0], lw=2.0 if name == chosen else 1.0,
+                ls="-" if "raw" not in name else "--", label=name + (" (chosen)" if name == chosen else ""))
+    ax.axvline(DEV_END, color="black", lw=0.8)
+    ax.text(DEV_END, ax.get_ylim()[1], "  holdout →", va="top", fontsize=9)
+    ax.text(DEV_END, ax.get_ylim()[1], "← development  ", va="top", ha="right", fontsize=9)
+    ax.set_ylabel("Growth of $1 (net of costs)")
+    ax.set_title("Pair-selection variants: window (252 / 504 sessions) x test (BH FDR 5%, 10%, raw p < 5%)")
+    ax.legend(frameon=False, fontsize=8, ncol=2)
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out / "variants.png", dpi=130)
+    plt.close(fig)
 
 
 def main() -> int:

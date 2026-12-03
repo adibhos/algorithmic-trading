@@ -278,3 +278,15 @@ def test_portfolio_tracks_pair_pnl_and_drawdown():
     assert book.drawdown() == pytest.approx(200 / (100_000 + 98))
     assert np.isclose(book.view().capital, book.equity())
     assert isinstance(book.view(), BookView)
+
+
+def test_drawdown_reduce_does_not_deadlock_a_flat_book():
+    """A flat book cannot earn back a drawdown, so after a cooling-off period the high-water mark resets."""
+    core = make_core(strategy=Fixed([]))
+    core.step(DATES[0], PANEL, GROUPS)
+    core.book.cash -= 0.06 * CAPITAL                                   # realised 6% loss, nothing held
+    levels = [core.step(d, PANEL, GROUPS).level for d in DATES[1:40]]
+    assert levels[0] == RiskLevel.REDUCE
+    rebase = core.risk.cfg.drawdown_rebase_sessions
+    assert all(lv == RiskLevel.REDUCE for lv in levels[:rebase])
+    assert all(lv == RiskLevel.NORMAL for lv in levels[rebase + 1:])

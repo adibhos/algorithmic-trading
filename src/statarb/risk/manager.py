@@ -79,6 +79,8 @@ class RiskManager:
     def __init__(self, cfg: RiskConfig):
         self.cfg = cfg
         self._missing: dict[str, int] = {}   # held symbol -> consecutive sessions without a genuine price
+        self._hwm: float | None = None       # high-water mark of equity for the drawdown limits
+        self._flat_since: pd.Timestamp | None = None   # first session flat while in drawdown
 
     # -- 1. current book ------------------------------------------------------------------------
     def assess_book(self, book: Portfolio, snapshot: MarketSnapshot, health: EngineHealth) -> BookAssessment:
@@ -99,7 +101,7 @@ class RiskManager:
                 breaches.append(Breach("margin", RiskLevel.REDUCE,
                                        f"excess liquidity {health.excess_liquidity_pct:.1%}"))
 
-        dd, day = book.drawdown(), book.daily_pnl() / book.capital
+        dd, day = self._drawdown(book, snapshot, breaches), book.daily_pnl() / book.capital
         if dd >= c.drawdown_flatten_pct:
             breaches.append(Breach("drawdown", RiskLevel.FLATTEN, f"{dd:.1%} from high-water mark"))
         elif dd >= c.drawdown_reduce_pct:
@@ -128,6 +130,31 @@ class RiskManager:
                                        pid))
         level = RiskLevel(max([b.level for b in breaches], default=RiskLevel.NORMAL))
         return BookAssessment(level, breaches, close)
+
+    def _drawdown(self, book: Portfolio, snapshot: MarketSnapshot, breaches: list[Breach]) -> float:
+        """Drawdown from the high-water mark, with a reset once nothing has been at risk for a while.
+
+        Without the reset, a drawdown limit deadlocks: at REDUCE (or after FLATTEN) the book is
+        flat, a flat book cannot earn its way back to the old high, so the limit never clears and
+        the strategy never trades again. Once the book has been flat for ``drawdown_rebase_sessions``
+        the loss is realised and reviewed, so the risk budget restarts from current equity (logged).
+        """
+        eq = book.equity()
+        self._hwm = max(self._hwm if self._hwm is not None else book.capital, eq)
+        dd = 1.0 - eq / self._hwm
+        if dd >= self.cfg.drawdown_reduce_pct and not book.positions:
+            if self._flat_since is None:
+                self._flat_since = snapshot.as_of
+            idx = snapshot.panel.adj_close.index
+            flat = int(idx.searchsorted(snapshot.as_of) - idx.searchsorted(self._flat_since))
+            if flat >= self.cfg.drawdown_rebase_sessions:
+                breaches.append(Breach("drawdown_rebase", RiskLevel.NORMAL,
+                                       f"flat {flat} sessions at {dd:.1%} drawdown: high-water mark reset to "
+                                       f"${eq:,.0f}"))
+                self._hwm, self._flat_since, dd = eq, None, 0.0
+        else:
+            self._flat_since = None
+        return dd
 
     # -- 2. proposed targets ----------------------------------------------------------------------
     def review(self, output: StrategyOutput, book: Portfolio, snapshot: MarketSnapshot,
