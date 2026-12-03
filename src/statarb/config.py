@@ -96,6 +96,9 @@ class FormationConfig:
     optics_max_eps: float = float("inf")  # no cap on neighbourhood radius (distance is in [0, 2])
     # Stage 3 - cointegration
     fdr_alpha: float = 0.05             # Benjamini-Hochberg false-discovery rate across all tested pairs
+    # "bh" = Benjamini-Hochberg at fdr_alpha; "none" = each pair on its own p < fdr_alpha (no multiple-
+    # testing control: kept only as the baseline that shows what the control is worth, D-30).
+    multiple_testing: str = "bh"
     johansen_confidence: float = 0.95   # 0.90 | 0.95 | 0.99
     # Stage 4 - mean-reversion quality
     min_half_life: float = 2.0          # sessions

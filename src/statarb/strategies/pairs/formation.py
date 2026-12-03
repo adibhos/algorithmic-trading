@@ -96,10 +96,17 @@ def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestam
         return FormationResult(as_of, pd.DataFrame(funnel, columns=["stage", "count"]), pairs, pairs)
 
     tested = pairs["eg_pvalue"].notna()
-    fdr = benjamini_hochberg(pairs.loc[tested, "eg_pvalue"], fc.fdr_alpha).reindex(pairs.index, fill_value=False)
+    if fc.multiple_testing == "bh":
+        fdr = benjamini_hochberg(pairs.loc[tested, "eg_pvalue"], fc.fdr_alpha).reindex(pairs.index, fill_value=False)
+        label = f"3a Engle-Granger both orders, FDR {fc.fdr_alpha:g}"
+    elif fc.multiple_testing == "none":
+        fdr = tested & (pairs["eg_pvalue"] < fc.fdr_alpha)
+        label = f"3a Engle-Granger both orders, p < {fc.fdr_alpha:g} (no FDR control)"
+    else:
+        raise ValueError(f"formation.multiple_testing must be 'bh' or 'none', not {fc.multiple_testing!r}")
     pairs["fdr_pass"] = fdr
     pairs.loc[tested & ~fdr, "failed_stage"] = "3a Engle-Granger (FDR)"
-    funnel.append((f"3a Engle-Granger both orders, FDR {fc.fdr_alpha:g}", int(fdr.sum())))
+    funnel.append((label, int(fdr.sum())))
 
     for i in pairs.index[fdr]:
         y, x = pairs.at[i, "y"], pairs.at[i, "x"]

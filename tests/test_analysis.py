@@ -94,3 +94,17 @@ def test_formation_finds_planted_pairs_and_rejects_noise():
     assert set(result.pairs["failed_stage"].unique()) - {""} <= {
         "3 insufficient overlap", "3a Engle-Granger (FDR)", "3b Johansen", "4a half-life", "4b Hurst",
         "5 cost coverage"}
+
+
+def test_multiple_testing_none_is_a_looser_baseline_and_bad_values_fail():
+    from dataclasses import replace
+
+    panel, sectors, _ = synthetic_pair_panel()
+    cfg = PipelineConfig()
+    as_of = panel.adj_close.index[-1]
+    strict = run_formation(panel, sectors, as_of, cfg)
+    loose = run_formation(panel, sectors, as_of, replace(cfg, formation=replace(cfg.formation,
+                                                                                 multiple_testing="none")))
+    assert int(loose.pairs["fdr_pass"].sum()) >= int(strict.pairs["fdr_pass"].sum())
+    with pytest.raises(ValueError, match="multiple_testing"):
+        run_formation(panel, sectors, as_of, replace(cfg, formation=replace(cfg.formation, multiple_testing="x")))

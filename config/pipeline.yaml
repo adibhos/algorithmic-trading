@@ -47,6 +47,7 @@ formation:                      # monthly pair selection (D-01..D-10)
   optics_xi: 0.05
   optics_max_eps: .inf          # no radius cap
   fdr_alpha: 0.05               # stage 3a: Benjamini-Hochberg across all tested pairs
+  multiple_testing: bh          # bh | none (none = per-pair p < fdr_alpha; baseline only)
   johansen_confidence: 0.95     # stage 3b
   min_half_life: 2.0            # stage 4a (sessions)
   max_half_life: 30.0
@@ -104,3 +105,13 @@ risk:                           # limits enforced by risk/manager.py (D-16, D-17
   min_excess_liquidity_pct: 0.10
   flatten_excess_liquidity_pct: 0.05
   backtest_reset_after_sessions: 21
+
+backtest:                       # walk-forward backtest (`statarb backtest`, D-21, D-28)
+  start: "2012-01-03"           # first trading session; data from 2010 feeds formation and eligibility
+  end: null                     # null = latest session in the store
+  capital: 1000000.0
+  fill: next_open               # next_open | next_close: orders decided at a close fill on the next session
+  max_fill_delay: 5             # sessions an order with no price is retried before it is dropped
+  benchmark: SPY
+  indices: [sp500]              # point-in-time membership used for eligibility
+  out_dir: reports

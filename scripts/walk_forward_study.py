@@ -1,0 +1,110 @@
+"""Settle open questions Q-1 and Q-2 (docs/methodology.md) with a development / holdout split.
+
+Protocol (D-20), fixed before any result was seen:
+
+* Variants: formation window {252, 504} sessions  x  pair test {BH FDR 5%, BH FDR 10%, raw p < 5%}.
+  Everything else stays at the defaults in config/pipeline.yaml.
+* Each variant is one continuous walk-forward run, 2012-01-03 to the latest session.
+* **Development period** 2012-01-03 .. 2019-12-31: the only period used to choose.
+  Rule: highest development Sharpe ratio; if no variant has a positive development Sharpe, the
+  default (252, BH 5%) is kept, because "least bad" is not evidence that a change helps.
+* **Holdout period** 2020-01-02 .. end: reported for every variant, used for nothing.
+
+Usage:  python scripts/walk_forward_study.py [--jobs 3] [--out docs/results]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+
+import pandas as pd
+
+from statarb.analysis.performance import summary
+from statarb.config import PipelineConfig, load_config
+from statarb.data.panel import load_panel
+from statarb.data.store import DataStore
+from statarb.engine.backtest import Backtester, BacktestResult
+from statarb.engine.report import write_report
+
+DEV_END = pd.Timestamp("2019-12-31")
+VARIANTS = {
+    "w252_bh05": {"lookback_sessions": 252, "multiple_testing": "bh", "fdr_alpha": 0.05},   # default
+    "w252_bh10": {"lookback_sessions": 252, "multiple_testing": "bh", "fdr_alpha": 0.10},
+    "w252_raw05": {"lookback_sessions": 252, "multiple_testing": "none", "fdr_alpha": 0.05},
+    "w504_bh05": {"lookback_sessions": 504, "multiple_testing": "bh", "fdr_alpha": 0.05},
+    "w504_bh10": {"lookback_sessions": 504, "multiple_testing": "bh", "fdr_alpha": 0.10},
+    "w504_raw05": {"lookback_sessions": 504, "multiple_testing": "none", "fdr_alpha": 0.05},
+}
+DEFAULT = "w252_bh05"
+KEEP = ["total_return", "cagr", "ann_volatility", "sharpe", "max_drawdown", "beta_to_benchmark",
+        "round_trips", "win_rate", "avg_gross_leverage", "avg_positions", "total_costs"]
+
+
+def variant_config(cfg: PipelineConfig, name: str) -> PipelineConfig:
+    return replace(cfg, formation=replace(cfg.formation, **VARIANTS[name]))
+
+
+def period_metrics(r: BacktestResult, start: pd.Timestamp | None, end: pd.Timestamp | None) -> dict[str, float]:
+    sl = slice(start, end)
+    daily = r.daily.loc[sl]
+    rt = r.round_trips
+    rt = rt[(rt["closed"] >= (start or rt["closed"].min())) & (rt["closed"] <= (end or rt["closed"].max()))]
+    bench = r.benchmark.loc[sl] if len(r.benchmark) else None
+    m = summary(daily["equity"], bench, rt, daily)
+    return {k: m.get(k, float("nan")) for k in KEEP}
+
+
+def run_variant(args: tuple[str, str]) -> tuple[str, dict, str]:
+    name, config_path = args
+    logging.basicConfig(level=logging.WARNING)
+    cfg = variant_config(load_config(config_path), name)
+    store = DataStore(cfg.store_root)
+    panel = load_panel(store, store.list_symbols("clean"), cfg.filters,
+                       intervals=store.read_reference("universe_intervals"), indices=cfg.backtest.indices)
+    groups = store.read_reference("security_master").drop_duplicates("symbol").set_index("symbol")[
+        cfg.formation.group_by]
+    t0 = time.time()
+    r = Backtester(cfg, panel, groups).run()
+    out = Path(cfg.backtest.out_dir) / "study" / name
+    write_report(r, cfg, out, [f"Variant {name}: {VARIANTS[name]}"])
+    rows = {"development": period_metrics(r, None, DEV_END),
+            "holdout": period_metrics(r, DEV_END + pd.Timedelta(days=1), None),
+            "full": period_metrics(r, None, None)}
+    return name, rows, f"{time.time() - t0:.0f}s"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="config/pipeline.yaml")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--out", type=Path, default=Path("docs/results"))
+    args = ap.parse_args()
+    results: dict[str, dict] = {}
+    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        for name, rows, took in pool.map(run_variant, [(n, args.config) for n in VARIANTS]):
+            results[name] = rows
+            print(f"{name:<12} done in {took}: dev Sharpe {rows['development']['sharpe']:.2f}, "
+                  f"holdout Sharpe {rows['holdout']['sharpe']:.2f}", flush=True)
+
+    table = pd.DataFrame([{"variant": n, "period": p, **m} for n, rows in results.items() for p, m in rows.items()])
+    dev = table[table["period"] == "development"].set_index("variant")["sharpe"]
+    chosen = dev.idxmax() if (dev > 0).any() else DEFAULT
+    args.out.mkdir(parents=True, exist_ok=True)
+    table.to_csv(args.out / "study.csv", index=False)
+    (args.out / "study.json").write_text(json.dumps({"chosen": chosen, "rule": "max development Sharpe, "
+                                                     "default unless positive", "dev_end": str(DEV_END.date()),
+                                                     "variants": VARIANTS}, indent=2), encoding="utf-8")
+    print(f"\nchosen on development Sharpe: {chosen}")
+    print(table.round(4).to_string(index=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -333,14 +333,25 @@ Daily monitoring runs on the selected pairs:
 - **What it does not.** Names that left the index (acquired, bankrupt, demoted) are absent: free sources carry
   no prices for them. Results are therefore still somewhat survivorship-biased, which is stated next to them.
 
+### D-30 Settling Q-1 and Q-2 on a development period, judged on an untouched holdout ✅
+- **Finding that forced it.** On real data the default funnel (252-session window, Benjamini-Hochberg at 5%)
+  selects 0-2 pairs in most months: the Engle-Granger p-values of the ~100-350 candidates are close to what
+  chance alone produces, so FDR control correctly passes almost none of them.
+- **Decision.** Run six pre-declared variants, window {252, 504} x test {BH 5%, BH 10%, raw p < 5%}, as
+  continuous walk-forward runs. Choose on **2012-2019 Sharpe only**; keep the default unless some variant has a
+  positive development Sharpe. Report **2020 onward** for every variant, chosen or not. Script:
+  `scripts/walk_forward_study.py`; results: `docs/results/`.
+- **Why.** Six variants is few enough that the choice cannot be much of an overfit, and the raw-p baseline
+  measures directly what false-discovery control is worth out of sample.
+
 ---
 
 ## Open questions (to settle in walk-forward)
 
 | ID | Question | How to decide |
 |---|---|---|
-| Q-1 | Formation window: 252 sessions vs 504+ (more statistical power vs staler relationships) | Out-of-sample Sharpe and pair survival rate by window length |
-| Q-2 | FDR 5% vs 10%; both-order EG vs better-order EG | Out-of-sample hit rate of selected pairs; not in-sample counts |
+| Q-1 | *(studied in D-30)* Formation window: 252 sessions vs 504+ (more statistical power vs staler relationships) | Out-of-sample Sharpe and pair survival rate by window length |
+| Q-2 | *(studied in D-30)* FDR 5% vs 10%; both-order EG vs better-order EG | Out-of-sample hit rate of selected pairs; not in-sample counts |
 | Q-3 | Entry/exit z, δ, rebalance band | Nested walk-forward; report sensitivity tables, not just the best value |
 | Q-4 | Kalman forecast-error z vs rolling z-score of the spread | Same walk-forward comparison |
 | Q-5 | Survivorship: free data has no delisted names | Report the `empty` count from ingest; consider Norgate or CRSP |

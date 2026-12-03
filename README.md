@@ -1,48 +1,105 @@
 # Statistical-Arbitrage Pairs Trading
 
-Research and trading system for pairs trading across S&P 500 and Nasdaq-100 stocks, executed through
-Interactive Brokers. It finds co-moving pairs, watches for pairs whose relationship has broken, and
-evaluates the strategy with walk-forward, out-of-sample backtests.
+An end-to-end research and trading system for **pairs trading on US large-cap stocks**: it builds a
+survivorship-aware price database, selects statistically robust pairs every month, trades them daily with an
+adaptive hedge ratio under an independent risk manager, and evaluates the whole loop in a **walk-forward
+backtest** that runs the same code a live engine would. Execution target: Interactive Brokers.
 
-## Status
+<!-- RESULTS -->
 
-| Component | State |
-|---|---|
-| Data pipeline: ingestion, point-in-time universe, cleaning, validation with repair and quarantine | ✅ `src/statarb/data` ([docs](docs/data_pipeline.md)) |
-| Pair formation: liquidity floors, sector + OPTICS, Engle-Granger + Johansen with FDR, half-life + Hurst, cost gate | ✅ `src/statarb/analysis` |
-| Pairs strategy: Kalman hedge ratio, turnover-limited signals, vol-targeted sizing | ✅ `src/statarb/strategies/pairs` |
-| Risk: pre-trade limits, VaR / ES / stress on the proposed book, loss limits, latched kill switch | ✅ `src/statarb/risk` |
-| Engine core shared by backtest and live: portfolio ledger, orders, fail-closed session step | ✅ `src/statarb/engine` |
-| Walk-forward backtester with costs, purged cross-validation | Planned |
-| Live execution via IBKR | Prototype (legacy modules in repo root) |
+## How it works
 
-**Docs:** [architecture flowchart](docs/architecture.md) · [methodology and decision log](docs/methodology.md) · [data pipeline](docs/data_pipeline.md)
+```
+ Yahoo / IBKR ─► ingest ─► clean + validate ─► point-in-time panel
+                                                     │
+            monthly: formation funnel  ◄─────────────┤   (trailing 12 months only)
+   sector ► OPTICS clusters ► Engle-Granger + Johansen with FDR ► half-life / Hurst ► cost gate
+                                                     │
+            daily: PairsStrategy ── Kalman hedge ratio ► z-score ► entry / exit / stop rules ► targets
+                                                     │
+            RiskManager ── sizing, exposure, VaR / ES / stress on the proposed book, loss limits
+                                                     │
+            EngineCore ── orders = target − book ──► backtest fills (next open, IBKR costs) │ live: IBKR
+```
+
+1. **Data you can trust.** Daily bars are cleaned (gaps, bad ticks, splits, stale prices), then checked by an
+   *independent* validator; failures are repaired only when the fix can be verified, otherwise quarantined.
+   Statistics only ever see genuine prices, never filled ones.
+2. **No look-ahead, by construction.** Eligibility uses data up to the previous close. The strategy receives a
+   snapshot that physically cannot return later data. Orders decided at a close fill at the *next* open. A test
+   perturbs all prices after a date and checks that every result before it is unchanged.
+3. **Pair selection that controls false discoveries.** Testing thousands of pairs at 5% finds hundreds of
+   "cointegrated" pairs by chance. Candidates are restricted to economically related stocks (same sector, then
+   OPTICS clusters on market-neutral returns), and the Engle-Granger p-values are controlled with
+   Benjamini-Hochberg before a Johansen confirmation, a mean-reversion-speed filter and a check that expected
+   profit covers IBKR costs at least 2.5x.
+4. **Trading rules that respect costs.** A Kalman filter tracks the hedge ratio; entries need |z| > 2,
+   exits at 0.5 (hysteresis), with a stop, a time stop scaled to each pair's half-life, a cooldown, and
+   re-hedging only when the ratio drifts more than 15%. Each pair is sized to the same daily volatility.
+5. **Risk management that can say no.** A separate risk manager checks every *proposed* book: pair and gross
+   size, dollar neutrality, historical VaR and Expected Shortfall, replayed stress windows (2011, 2020, 2022),
+   per-pair loss limits and drawdown limits. Escalation levels (REDUCE, HALT, FLATTEN) latch in a kill switch
+   that survives restarts and needs a human reset. Any exception fails closed.
+6. **One engine for backtest and live.** `EngineCore.step` is the whole decision loop; the backtester only adds
+   a clock, simulated fills, dividends and borrow fees. What is tested is what would trade.
+
+Design decisions and the alternatives rejected are logged in [docs/methodology.md](docs/methodology.md);
+a plain-English tour of every module is in [docs/code_walkthrough.md](docs/code_walkthrough.md).
 
 ## Quick start
 
 ```bash
-python -m venv .venv && .venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate                 # macOS / Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-statarb universe snapshot
-statarb run --limit 20
-statarb report
-statarb form --no-membership   # formation funnel (import membership history first for real use)
-pytest
+
+statarb universe snapshot              # today's S&P 500 / Nasdaq-100 members and sectors (Wikipedia)
+statarb universe history               # backfill S&P 500 membership from each member's date added
+statarb run                            # download (Yahoo) + clean + validate ~520 symbols since 2010
+statarb report                         # data-quality summary
+statarb form                           # this month's pair-formation funnel
+statarb backtest --start 2012-01-03    # walk-forward backtest -> reports/<run>/
+pytest                                 # ~85 tests, synthetic data, no network
 ```
+
+All settings live in [config/pipeline.yaml](config/pipeline.yaml). Broker settings for live trading go in a
+git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](config/settings.example.yaml)).
+
+## Project status
+
+| Component | State |
+|---|---|
+| Data pipeline: ingestion, point-in-time universe, cleaning, validation, repair, quarantine | ✅ |
+| Pair formation funnel (sector + OPTICS, Engle-Granger + Johansen with FDR, half-life, Hurst, cost gate) | ✅ |
+| Pairs strategy (Kalman hedge, turnover-limited signals, volatility-targeted sizing) | ✅ |
+| Risk manager and latched kill switch | ✅ |
+| Walk-forward backtester with IBKR costs, dividends, borrow; performance report | ✅ |
+| Parameter tuning by nested walk-forward with a held-out period | Planned |
+| Live / paper execution through IBKR using the same `EngineCore` | Planned |
 
 ## Layout
 
 ```
-src/statarb/         installable package
-  config.py          typed config loaded from config/pipeline.yaml
-  cli.py             `statarb` command
-  data/              sources, store, universe, calendar, cleaning, panel, pipeline
-  analysis/          statistical tools: clustering, cointegration, mean_reversion
-  strategies/        base.py = the strategy contract; one sub-package per strategy
-    pairs/           formation funnel, kalman, signals, strategy
-  risk/              manager (limits), killswitch (levels), var (VaR / ES / stress)
-  engine/            costs, portfolio ledger, orders, core (one session, shared by backtest and live)
-tests/               pytest suite (synthetic data, no network)
-config/pipeline.yaml research configuration
-docs/                design notes
+src/statarb/
+  config.py, cli.py    typed config (config/pipeline.yaml) and the `statarb` command
+  data/                sources (Yahoo, IBKR), store, universe, calendar, cleaning, validation, repair, panel
+  analysis/            clustering, cointegration, mean reversion, performance statistics
+  strategies/          base.py = strategy contract; pairs/ = formation, kalman, signals, strategy
+  risk/                manager (limits), killswitch (levels), var (VaR / ES / stress, sizing)
+  engine/              costs, portfolio ledger, orders, core (shared session step), backtest, report
+tests/                 pytest suite on synthetic data
+docs/                  methodology and decision log, architecture, data pipeline, code walkthrough, results
 ```
+
+The `.py` files in the repository root (`main.py`, `regime_engine.py`, `strategies/`, `backtest/`, ...) are an
+earlier single-instrument SPY regime-switching bot (HMM / HSMM regimes routing to rule-based strategies), kept
+for reference; the `statarb` package does not depend on them.
+
+## Limitations
+
+- **Survivorship bias is reduced, not removed.** Free data has no prices for companies that left the index, so
+  they cannot be traded in the backtest. Membership is rebuilt from each current member's date added, which
+  stops the backtest from trading stocks before they joined the index, but delisted names are still missing.
+- **Daily bars.** Fills at the next open use the opening print with an assumed half-spread and slippage, not
+  intraday quotes; capacity and market impact beyond that are not modelled.
+- **Parameters are the textbook defaults**, set before running any backtest and not tuned on it.
