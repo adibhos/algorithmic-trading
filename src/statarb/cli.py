@@ -123,8 +123,8 @@ def cmd_report(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) 
 
 
 def cmd_form(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
-    from .analysis.formation import run_formation
     from .data.panel import load_panel
+    from .strategies.pairs.formation import run_formation
 
     master = store.read_reference("security_master")
     if master is None:
@@ -152,6 +152,33 @@ def cmd_run(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> 
         cmd_snapshot(cfg, store, args)
     cmd_ingest(cfg, store, args)
     return cmd_clean(cfg, store, args)
+
+
+def killswitch_path(store: DataStore) -> Path:
+    return Path(store.root) / "state" / "killswitch.json"
+
+
+def cmd_risk_status(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
+    from .risk.killswitch import KillSwitch, RiskLevel
+
+    trips = KillSwitch(killswitch_path(store)).tripped()
+    if not trips:
+        print("no latched levels: all strategies NORMAL")
+    for scope, t in trips.items():
+        print(f"{scope:<12} {RiskLevel(t.level).name:<8} since {t.at}  {t.reason}")
+    return 0
+
+
+def cmd_risk_reset(cfg: PipelineConfig, store: DataStore, args: argparse.Namespace) -> int:
+    from .risk.killswitch import KillSwitch
+
+    ks = KillSwitch(killswitch_path(store))
+    if args.scope not in ks.tripped():
+        print(f"{args.scope}: nothing latched")
+        return 1
+    ks.reset(args.scope, by=args.by)
+    print(f"{args.scope}: reset by {args.by}")
+    return 0
 
 
 # -- parser -------------------------------------------------------------------------------
@@ -191,6 +218,14 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--source", choices=["yahoo", "ibkr"])
     rep.add_argument("--top", type=int, default=25)
     rep.set_defaults(func=cmd_report)
+
+    risk = sub.add_parser("risk", help="inspect or reset the kill switch")
+    risk_sub = risk.add_subparsers(dest="risk_command", required=True)
+    risk_sub.add_parser("status", help="show latched HALT / FLATTEN levels").set_defaults(func=cmd_risk_status)
+    reset = risk_sub.add_parser("reset", help="clear a latched level (human action, logged)")
+    reset.add_argument("--scope", required=True, help="strategy name, or 'global'")
+    reset.add_argument("--by", required=True, help="who is resetting, for the audit log")
+    reset.set_defaults(func=cmd_risk_reset)
     return p
 
 

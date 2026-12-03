@@ -115,7 +115,12 @@ class SignalConfig:
     """Daily trading rules. Hysteresis between entry and exit limits churn."""
 
     kalman_delta: float = 1e-5          # hedge-ratio adaptation speed (tuned in walk-forward only)
-    kalman_obs_var: float = 1e-3
+    # Measurement noise. None = each pair's formation-window residual variance (recommended: a
+    # fixed value only standardises the z-score for spreads of one particular volatility).
+    kalman_obs_var: float | None = None
+    # z = today's Kalman forecast error / stdev of the previous N errors. Empirical scaling keeps
+    # entry_z meaning the same whatever kalman_delta / obs_var are tuned to (D-12).
+    zscore_window: int = 63
     entry_z: float = 2.0
     exit_z: float = 0.5
     stop_z: float = 4.0
@@ -146,11 +151,37 @@ class CostConfig:
 
 @dataclass(frozen=True)
 class RiskConfig:
-    var_confidence: float = 0.99
-    var_window: int = 500
-    target_pair_daily_vol: float = 0.002  # of capital, per pair
+    """Limits enforced by ``risk.manager`` (docs/methodology.md D-24..D-27). All % are of strategy capital."""
+
+    # Sizing (D-16)
+    target_pair_daily_vol: float = 0.002     # each pair sized to this daily P&L stdev
+    max_pair_gross_pct: float = 0.10         # both legs together
+    max_adv_pct: float = 0.01                # each leg <= 1% of 63-day median $ volume (can exit in a day)
+    # Exposure
     max_gross_leverage: float = 2.0
+    max_net_exposure_pct: float = 0.10       # dollar neutrality
+    # Tail risk (D-17): limits on the *proposed* book, checked before every trade
+    var_confidence: float = 0.99
+    var_window: int = 500                    # sessions of history for historical simulation
     max_var_pct_of_capital: float = 0.02
+    es_confidence: float = 0.975
+    max_es_pct_of_capital: float = 0.03
+    var_derisk_multiple: float = 1.5         # current book above this x limit -> scale whole book down
+    max_stress_loss_pct: float = 0.10        # worst historical stress window replayed on the proposed book
+    # Loss limits
+    pair_loss_limit_pct: float = 0.01        # close a pair that has lost this much since entry
+    daily_loss_reduce_pct: float = 0.02      # -> REDUCE (no new entries)
+    drawdown_reduce_pct: float = 0.05        # from high-water mark -> REDUCE
+    drawdown_flatten_pct: float = 0.10       # -> FLATTEN, latched until a human resets
+    # Operational
+    on_strategy_error: str = "halt"          # halt | flatten
+    max_orders_per_bar: int = 60             # more means a runaway loop -> HALT
+    max_order_pct_of_capital: float = 0.10   # fat-finger guard -> HALT
+    max_missing_price_sessions: int = 3      # a held leg with no genuine price this long -> close the pair
+    max_rejections_per_day: int = 5          # live: broker rejections -> HALT
+    min_excess_liquidity_pct: float = 0.10   # live: IBKR excess liquidity / net liq -> REDUCE below
+    flatten_excess_liquidity_pct: float = 0.05  # -> FLATTEN below (IBKR auto-liquidates at 0)
+    backtest_reset_after_sessions: int = 21  # backtest only: simulate a human reset after a latched stop
 
 
 @dataclass(frozen=True)

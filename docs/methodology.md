@@ -15,22 +15,22 @@ Pair selection is a funnel. Each stage applies a **primary** check, then an inde
 
 | Stage | Question | Primary | Confirmation | Why both | Module |
 |---|---|---|---|---|---|
-| 1 Tradability | Can we trade it cheaply, and test it? | Point-in-time rules: price ≥ $10, median dollar volume ≥ $50M, history, index membership | ≥ 95% genuine prices and no hole > 5 sessions in the formation window (D-22) | Liquidity is enforced by hard thresholds; the confirmation makes sure the statistics in stages 2–4 run on real prices, not fills | `data/panel.py`, `analysis/formation.py` |
+| 1 Tradability | Can we trade it cheaply, and test it? | Point-in-time rules: price ≥ $10, median dollar volume ≥ $50M, history, index membership | ≥ 95% genuine prices and no hole > 5 sessions in the formation window (D-22) | Liquidity is enforced by hard thresholds; the confirmation makes sure the statistics in stages 2–4 run on real prices, not fills | `data/panel.py`, `strategies/pairs/formation.py` |
 | 2 Grouping | Which names *should* move together? | GICS sector (economic) | OPTICS on market-removed correlation (statistical) | Economics avoids spurious pairs; statistics finds who actually co-moves | `analysis/clustering.py` |
 | 3 Cointegration | Is the price spread stationary? | Engle-Granger in both orders, with FDR control | Johansen trace test | EG is asymmetric and single-equation; Johansen is symmetric, maximum likelihood | `analysis/cointegration.py` |
 | 4 Reversion quality | Does it revert fast and reliably? | Half-life (AR(1)/OU) in range | Hurst exponent < 0.45 | Half-life measures speed at one horizon; Hurst checks reversion across horizons | `analysis/mean_reversion.py` |
-| 5 Economics | Does it pay after costs? | Expected gross profit ÷ round-trip cost ≥ 2.5 | (single check) | A pair can be statistically real but untradeable after costs | `trading/costs.py` |
-| Selection | Is the book diversified? | Rank by cost coverage | Caps: per sector, per symbol | Avoid ten bets on one sector | `analysis/formation.py` |
+| 5 Economics | Does it pay after costs? | Expected gross profit ÷ round-trip cost ≥ 2.5 | (single check) | A pair can be statistically real but untradeable after costs | `engine/costs.py` |
+| Selection | Is the book diversified? | Rank by cost coverage | Caps: per sector, per symbol | Avoid ten bets on one sector | `strategies/pairs/formation.py` |
 
 Daily monitoring runs on the selected pairs:
 
 | Task | Method | Module |
 |---|---|---|
-| Hedge ratio | Kalman filter on log prices, updated every session | `trading/kalman.py` |
-| Signal | Kalman forecast-error z-score, with entry/exit hysteresis | `trading/signals.py` |
-| Breakdown | z stop, time stop, large-move block, cooldown | `trading/signals.py` |
-| Re-hedge | Only when the Kalman beta drifts outside a band | `trading/signals.py` |
-| Risk | Inverse-volatility sizing, historical VaR and Expected Shortfall, stress replay | `risk/var.py` |
+| Hedge ratio | Kalman filter on log prices, updated every session | `strategies/pairs/kalman.py` |
+| Signal | Kalman forecast-error z-score, with entry/exit hysteresis | `strategies/pairs/signals.py` |
+| Breakdown | z stop, time stop, large-move block, cooldown | `strategies/pairs/signals.py` |
+| Re-hedge | Only when the Kalman beta drifts outside a band | `strategies/pairs/signals.py` |
+| Risk | Pre-trade limits, VaR / ES / stress on the proposed book, loss limits, kill switch (D-24..D-26) | `risk/manager.py`, `risk/killswitch.py` |
 
 ---
 
@@ -182,11 +182,13 @@ Daily monitoring runs on the selected pairs:
 
 ### D-12 Kalman-filter hedge ratio ✅
 - **Decision.**
-  - State [β, α] follows a random walk with transition covariance δ/(1−δ)·I. Defaults: δ = 1e-5, observation variance 1e-3.
-  - The filter runs on **log** prices, so β is approximately the dollar hedge ratio.
-  - z = forecast error ÷ forecast standard deviation, using information up to *t−1* only.
+  - State [β, α] follows a random walk with transition covariance δ/(1−δ)·I. δ = 1e-5.
+  - Observation variance = each pair's residual variance in its formation window.
+  - The filter runs on **log** prices, so β is approximately the dollar hedge ratio. It is warmed up on the formation window, so day one already has a settled state.
+  - z = today's forecast error ÷ standard deviation of the previous 63 forecast errors.
 - **Why.** Relationships drift. A static OLS β goes stale between monthly formations.
 - **Risk.** A large δ lets β chase prices, which produces fake stationarity. Tune δ **only** inside walk-forward training windows.
+- **Revision (Nov 2026) 🔁.** The original z (forecast error ÷ the filter's *predicted* standard deviation, with a fixed observation variance of 1e-3) failed the first end-to-end test: on synthetic pairs it had a standard deviation of 0.25, so |z| never reached the entry threshold of 2 and the strategy never traded. Two causes: 1e-3 is ~6× the variance of a typical log spread, and the predicted variance includes the filter's uncertainty about β, which scales with (log price)². Fixes: per-pair observation variance, and empirical scaling by the previous 63 errors (z standard deviation is now 0.99–1.06). Empirical scaling also means `entry_z` keeps the same meaning whatever δ is tuned to. Pair ids are now order-independent (ENE1A/ENE1B and ENE1B/ENE1A were being treated as two pairs when formation flipped the dependent leg).
 
 ### D-13 Separate estimation from rebalancing ✅
 - **Decision.** Update the filter every day, but re-hedge only when |β_kalman − β_held| ÷ |β_held| > 15%.
@@ -215,8 +217,9 @@ Daily monitoring runs on the selected pairs:
 - **To do.** Verify rates against IBKR's current schedule. Load per-name borrow rates from IBKR's short-stock availability data, because hard-to-borrow names can cost far more than 0.25%.
 
 ### D-16 Position sizing: inverse volatility ✅
-- **Decision.** Notional per pair = capital × 0.2% ÷ σ(daily spread return).
-- **Why.** Each pair contributes similar risk. Otherwise one volatile pair dominates the P&L.
+- **Decision.** Notional per pair = capital × 0.2% ÷ σ(daily spread return), then capped at 10% of capital gross per pair and 1% of each leg's 63-day median dollar volume. The risk manager applies the caps by scaling both legs together, so the hedge ratio is kept.
+- **Why.** Each pair contributes similar risk. Otherwise one volatile pair dominates the P&L. The volume cap means any position can be exited within a day.
+- **Watch.** On the synthetic test the 10% cap bound on every entry (48 of 48), so vol targeting was not the effective sizer. Check the same statistic in the backtest; if the cap always binds, lower `target_pair_daily_vol` or raise the cap deliberately.
 
 ### D-17 Risk: VaR, Expected Shortfall and stress tests ✅
 - **Decision.**
@@ -228,6 +231,61 @@ Daily monitoring runs on the selected pairs:
   - Expected Shortfall measures how bad the tail is, not just where it starts.
   - The defining pairs-trading risk is a spread that never reverts, and that rarely appears in history-based VaR. Stress replay covers it.
 - **Note.** The 2007 window needs data from before 2010 (`start` in the config).
+
+---
+
+## Strategy structure, fail-safes and risk management
+
+### D-24 One package per strategy, one shared engine ✅
+- **Decision.**
+  - Each strategy is a sub-package `src/statarb/strategies/<name>/` implementing `strategies.base.Strategy`. The pairs strategy owns its formation funnel, Kalman filter and signal machine there.
+  - Everything shared lives outside strategies: `data/` (pipeline), `analysis/` (statistical tools), `risk/` (limits, kill switch, VaR), `engine/` (costs, portfolio ledger, orders, the per-session step).
+  - Contract: the engine pushes a `MarketSnapshot` in; the strategy returns position **targets**; the risk manager approves, resizes or refuses them; the engine turns approved targets into orders. Backtest and live engines differ only in where fills come from.
+- **Why.**
+  - Strategies stay small and testable; adding a second strategy adds a folder, not changes to the engine.
+  - Snapshot accessors stop at `as_of`, so look-ahead is impossible by construction.
+  - Targets are idempotent ("hold 300", not "buy 300"): after a rejection, partial fill or restart, the next diff is automatically correct.
+  - The book is the record of what is held; strategy state is only intent. Found by test: when the risk manager scaled an entry down, the strategy kept re-sending its original size, and the fat-finger guard halted the run. The strategy now reads holdings from the book, and the risk manager decides for itself what counts as adding exposure instead of trusting the strategy's label.
+- **Rejected.** The legacy design (root `strategies/`): strategies pulled their own data through a data provider, and the backtester recomputed indicators separately from the strategies, so backtest and live logic could drift apart.
+
+### D-25 Escalation levels and a latched kill switch ✅
+
+| Level | Engine behaviour | Latched | Triggers |
+|---|---|---|---|
+| NORMAL | Trade | | |
+| REDUCE | No new entries or increases; exits, stops, risk closes continue | No | Daily loss ≥ 2%; drawdown ≥ 5%; VaR far over limit; excess liquidity < 10% |
+| HALT | Send nothing, keep positions, alert a human | Yes | Strategy exception; risk-manager exception; broker disconnect; ledger ≠ broker; stale or invalid data; invalid strategy output; ≥ 5 rejections; fat-finger order; > 60 orders in one bar |
+| FLATTEN | Liquidate all of the strategy's positions, both legs together, then stay disabled | Yes | Drawdown ≥ 10%; excess liquidity < 5% |
+
+- **Position-level actions** (no level change): close the pair if it has lost 1% of capital, has one leg missing, or a leg has had no genuine price for 3 sessions.
+- **Why not liquidate on every error.** When the error is in our own code or data, prices may be wrong or the broker unreachable; a forced market sale into a bad price can cost more than the risk it removes. Errors HALT and page a human; only loss and margin limits FLATTEN automatically. A one-legged pair is the exception: it is unhedged, so it is always closed. `on_strategy_error: flatten` is available if you prefer.
+- **Fail-closed.** If the risk manager itself raises, the strategy is halted.
+- **Latching.** HALT and FLATTEN persist to a JSON file (atomic write) and survive restarts; only a human clears them. A crash-restart loop cannot resume trading on its own. Scopes: per strategy, plus `global` for the whole account.
+
+### D-26 Risk limits checked before every trade ✅
+
+| Layer | Check | Default | Action |
+|---|---|---|---|
+| Sizing | Pair gross notional | ≤ 10% of capital | Scale both legs |
+| | Each leg vs liquidity | ≤ 1% of 63-day median $ volume | Scale both legs |
+| Exposure | Gross leverage | ≤ 2× | Refuse new exposure |
+| | Net exposure (dollar neutrality) | ≤ 10% | Refuse new exposure |
+| Tail | Historical VaR, 99%, 1 day, 500 days, on the proposed book | ≤ 2% | Refuse new exposure |
+| | Expected Shortfall, 97.5% | ≤ 3% | Refuse new exposure |
+| | Book VaR (after markets move) | > 1.5 × limit | Scale the whole book to the limit; REDUCE |
+| | Worst historical stress window replayed on the proposed book | ≤ 10% loss | Refuse new exposure |
+| Loss | Per pair since entry | −1% | Close the pair |
+| | Daily | −2% | REDUCE |
+| | Drawdown from high-water mark | −5% / −10% | REDUCE / FLATTEN |
+| Orders | Count per bar; size per order | ≤ 60; ≤ 10% of capital | HALT |
+
+- **Why VaR *and* ES at 97.5%.** VaR says where the tail starts; ES says how bad it is. 97.5% ES is the Basel FRTB standard and is roughly as conservative as 99% VaR under normality, but sees fat tails.
+- **Why a stress check.** The defining pairs risk (a spread that diverges and never comes back, as in August 2007) is rare in a 500-day window, so historical VaR understates it.
+- **Still planned.** VaR backtesting (Kupiec exception-count test) in the walk-forward backtest; filtered historical simulation (EWMA-scaled returns) so VaR reacts faster to a volatility spike; per-name borrow availability and fees from IBKR; sector and market-beta exposure limits; an independent watchdog process and IBKR's own precautionary order limits in TWS as a last line of defence.
+
+### D-27 Run-off at re-formation (answers Q-8 provisionally) ✅
+- **Decision.** A pair that is not re-selected keeps its exit, stop and time-stop rules but cannot re-enter; it is dropped once flat.
+- **Why.** Closing on re-selection would turn a monthly calendar date into a trading signal and add turnover. The walk-forward backtest will compare both rules (Q-8 stays open).
 
 ---
 

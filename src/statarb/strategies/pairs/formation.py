@@ -16,14 +16,13 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from statarb.analysis.clustering import candidate_pairs, cluster_within_groups, market_residual_returns
+from statarb.analysis.cointegration import benjamini_hochberg, engle_granger, johansen_confirms
+from statarb.analysis.mean_reversion import half_life, hurst_exponent
 from statarb.config import PipelineConfig
 from statarb.data.cleaning import run_lengths
 from statarb.data.panel import PricePanel
-from statarb.trading.costs import expected_gross_profit, pair_round_trip_cost
-
-from .clustering import candidate_pairs, cluster_within_groups, market_residual_returns
-from .cointegration import benjamini_hochberg, engle_granger, johansen_confirms
-from .mean_reversion import half_life, hurst_exponent
+from statarb.engine.costs import expected_gross_profit, pair_round_trip_cost
 
 log = logging.getLogger(__name__)
 MARKET_SYMBOL = "SPY"

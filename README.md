@@ -10,8 +10,9 @@ evaluates the strategy with walk-forward, out-of-sample backtests.
 |---|---|
 | Data pipeline: ingestion, point-in-time universe, cleaning, validation with repair and quarantine | ✅ `src/statarb/data` ([docs](docs/data_pipeline.md)) |
 | Pair formation: liquidity floors, sector + OPTICS, Engle-Granger + Johansen with FDR, half-life + Hurst, cost gate | ✅ `src/statarb/analysis` |
-| Daily layer: Kalman hedge ratio, turnover-limited signals, IBKR cost model | ✅ `src/statarb/trading` |
-| Risk: volatility sizing, VaR / Expected Shortfall, stress replay | ✅ `src/statarb/risk` |
+| Pairs strategy: Kalman hedge ratio, turnover-limited signals, vol-targeted sizing | ✅ `src/statarb/strategies/pairs` |
+| Risk: pre-trade limits, VaR / ES / stress on the proposed book, loss limits, latched kill switch | ✅ `src/statarb/risk` |
+| Engine core shared by backtest and live: portfolio ledger, orders, fail-closed session step | ✅ `src/statarb/engine` |
 | Walk-forward backtester with costs, purged cross-validation | Planned |
 | Live execution via IBKR | Prototype (legacy modules in repo root) |
 
@@ -36,9 +37,11 @@ src/statarb/         installable package
   config.py          typed config loaded from config/pipeline.yaml
   cli.py             `statarb` command
   data/              sources, store, universe, calendar, cleaning, panel, pipeline
-  analysis/          monthly formation: liquidity, clustering, cointegration, mean_reversion, formation
-  trading/           daily: kalman, signals, costs
-  risk/              sizing, VaR / ES, stress tests
+  analysis/          statistical tools: clustering, cointegration, mean_reversion
+  strategies/        base.py = the strategy contract; one sub-package per strategy
+    pairs/           formation funnel, kalman, signals, strategy
+  risk/              manager (limits), killswitch (levels), var (VaR / ES / stress)
+  engine/            costs, portfolio ledger, orders, core (one session, shared by backtest and live)
 tests/               pytest suite (synthetic data, no network)
 config/pipeline.yaml research configuration
 docs/                design notes

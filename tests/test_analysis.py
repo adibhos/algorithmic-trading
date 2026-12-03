@@ -4,13 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from helpers import synthetic_pair_panel
 from statarb.analysis.clustering import candidate_pairs, cluster_within_groups, market_residual_returns
 from statarb.analysis.cointegration import benjamini_hochberg, engle_granger, johansen_confirms
-from statarb.analysis.formation import run_formation
 from statarb.analysis.mean_reversion import half_life, hurst_exponent
 from statarb.config import PipelineConfig
-from statarb.data.calendar import trading_sessions
-from statarb.data.panel import PricePanel
+from statarb.strategies.pairs.formation import run_formation
 
 
 def _ou(n: int, phi: float, sigma: float, rng: np.random.Generator) -> np.ndarray:
@@ -84,34 +83,8 @@ def test_hurst_distinguishes_regimes():
 
 
 # -- whole funnel -----------------------------------------------------------------------------
-def _synthetic_panel(seed: int = 5) -> tuple[PricePanel, pd.Series, list[tuple[str, str]]]:
-    rng = np.random.default_rng(seed)
-    dates = trading_sessions("2022-01-03", "2023-06-30")
-    n = len(dates)
-    market = np.cumsum(rng.normal(0, 0.01, n))
-    logp, planted, sectors = {"SPY": market}, [], {}
-    for sector in ("Energy", "Financials"):
-        for k in range(3):
-            base = market + np.cumsum(rng.normal(0, 0.012, n))
-            a, b = f"{sector[:3].upper()}{k}A", f"{sector[:3].upper()}{k}B"
-            logp[a] = 4.0 + base
-            logp[b] = 3.5 + 0.9 * base + _ou(n, 0.85, 0.008, rng)
-            planted.append(tuple(sorted((a, b))))
-            sectors[a] = sectors[b] = sector
-        for k in range(3):
-            noise = f"{sector[:3].upper()}N{k}"
-            logp[noise] = 4.0 + market + np.cumsum(rng.normal(0, 0.015, n))
-            sectors[noise] = sector
-    adj = pd.DataFrame(np.exp(pd.DataFrame(logp, index=dates)))
-    true = pd.DataFrame(True, index=dates, columns=adj.columns)
-    panel = PricePanel(adj_close=adj, close=adj, adj_high=adj * 1.01, adj_low=adj * 0.99,
-                       log_returns=np.log(adj).diff(), dollar_volume=adj * 1e6, genuine=true,
-                       eligible=true, large_move=~true)
-    return panel, pd.Series(sectors), planted
-
-
 def test_formation_finds_planted_pairs_and_rejects_noise():
-    panel, sectors, planted = _synthetic_panel()
+    panel, sectors, planted = synthetic_pair_panel()
     result = run_formation(panel, sectors, panel.adj_close.index[-1], PipelineConfig())
     chosen = {tuple(sorted((r.y, r.x))) for r in result.selected.itertuples()}
     assert len(chosen & set(planted)) >= 5

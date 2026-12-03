@@ -1,11 +1,9 @@
-"""Pair formation (run monthly): a funnel of stages, each with a primary test and a confirmation.
+"""Reusable statistical tools, independent of any one strategy.
 
-    1 tradability   price, $volume, history, member   + formation-window coverage (data.panel)
-    2 grouping      economic sector                    + OPTICS on residual corr   (clustering)
-    3 cointegration Engle-Granger, both orders + FDR   + Johansen trace test        (cointegration)
-    4 reversion     half-life in range                 + Hurst exponent < 0.5       (mean_reversion)
-    5 economics     expected profit / expected cost    (trading.costs)
-    -> selection with concentration limits             (formation)
+    clustering      market-residual returns, correlation distance, OPTICS within groups
+    cointegration   Engle-Granger (both orders), Johansen, Benjamini-Hochberg
+    mean_reversion  half-life (AR(1)/OU), Hurst exponent
 
-Rationale for every choice: docs/methodology.md.
+The pairs strategy combines them into its monthly formation funnel
+(``statarb.strategies.pairs.formation``). Rationale: docs/methodology.md.
 """
