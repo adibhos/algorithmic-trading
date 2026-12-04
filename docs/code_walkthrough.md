@@ -1,6 +1,11 @@
 # Code walkthrough (plain English)
 
-A guided tour of everything in `src/statarb/`. No code is reproduced here; each section says what a
+A guided tour of the pairs system. Since v0.2 the strategy-independent half (data, strategy contract,
+risk, engine, performance and bootstrap tools) lives in the shared
+[quant-core](https://github.com/adibhos/quant-core) package: the sections below on `data/`, `risk/`,
+`strategies/base.py` and `engine/` describe `quantcore.<folder>`, and everything pairs-specific
+(formation, Kalman, signals, studies) is still `statarb`. Two settings moved with the split:
+the spread model is now under `costs:` and `group_by` under `backtest:`. No code is reproduced here; each section says what a
 file is for, what its classes hold, and what each function does and why. Read it top to bottom once and
 you should be able to open any file and recognise what you are looking at.
 
@@ -34,14 +39,14 @@ universe snapshots ─► membership intervals ─► eligibility mask ───
 
 Package layout:
 
-| Folder | Role |
-|---|---|
-| `config.py`, `cli.py` | settings and the `statarb` command |
-| `data/` | everything from the vendor to the research panel |
-| `analysis/` | strategy-agnostic statistics (clustering, cointegration, mean reversion) |
-| `strategies/` | the strategy contract (`base.py`) and the pairs strategy |
-| `risk/` | limits, the kill switch, VaR / ES / stress |
-| `engine/` | costs, the position ledger, orders and the shared per-session step |
+| Folder | Package | Role |
+|---|---|---|
+| `config.py`, `cli.py` | both | core settings and commands; `statarb` adds the `formation` / `signals` sections and `form` |
+| `data/` | quantcore | everything from the vendor to the research panel |
+| `analysis/` | both | core: performance, bootstrap; statarb: clustering, cointegration, mean reversion, synthetic pairs |
+| `strategies/` | both | core: the strategy contract (`base.py`); statarb: the pairs strategy |
+| `risk/` | quantcore | limits, the kill switch, VaR / ES / stress |
+| `engine/` | quantcore (+ statarb `study.py`) | costs, ledger, orders, the shared per-session step, backtester, study runner |
 
 ---
 

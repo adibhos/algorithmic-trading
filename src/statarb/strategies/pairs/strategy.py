@@ -22,10 +22,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+from quantcore.risk.var import vol_target_notional
+from quantcore.strategies.base import BookView, MarketSnapshot, PositionTarget, Strategy, StrategyOutput
 
-from statarb.config import PipelineConfig
-from statarb.risk.var import vol_target_notional
-from statarb.strategies.base import BookView, MarketSnapshot, PositionTarget, Strategy, StrategyOutput
+from statarb.config import PairsConfig
 
 from .formation import FormationResult, run_formation
 from .kalman import KalmanHedge
@@ -64,7 +64,7 @@ class PairState:
 class PairsStrategy(Strategy):
     name = "pairs"
 
-    def __init__(self, cfg: PipelineConfig):
+    def __init__(self, cfg: PairsConfig):
         self.cfg = cfg
         self.pairs: dict[str, PairState] = {}
         self.last_formation: pd.Timestamp | None = None
@@ -166,3 +166,12 @@ class PairsStrategy(Strategy):
         return {"last_formation": str(self.last_formation),
                 "pairs": {pid: {"position": st.signal.position, "beta_held": st.signal.beta_held,
                                 "retiring": st.retiring} for pid, st in self.pairs.items()}}
+
+    def formation_log(self) -> pd.DataFrame:
+        """One row per monthly formation: funnel counts, number selected and the selected pair ids."""
+        rows = []
+        for f in self.formations:
+            funnel = {str(r.stage).split()[0]: int(r.count) for r in f.funnel.itertuples()}
+            ids = sorted("/".join(sorted((r.y, r.x))) for r in f.selected.itertuples())
+            rows.append({"as_of": f.as_of, **funnel, "selected": len(f.selected), "pairs": ";".join(ids)})
+        return pd.DataFrame(rows)

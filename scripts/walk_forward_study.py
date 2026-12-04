@@ -27,13 +27,14 @@ from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
+from quantcore.analysis.performance import summary
+from quantcore.data.panel import load_panel
+from quantcore.data.store import DataStore
+from quantcore.engine.backtest import Backtester, BacktestResult
+from quantcore.engine.report import write_report
 
-from statarb.analysis.performance import summary
-from statarb.config import PipelineConfig, load_config
-from statarb.data.panel import load_panel
-from statarb.data.store import DataStore
-from statarb.engine.backtest import Backtester, BacktestResult
-from statarb.engine.report import write_report
+from statarb.config import PairsConfig, load_config
+from statarb.strategies.pairs import PairsStrategy
 
 DEV_END = pd.Timestamp("2019-12-31")
 VARIANTS = {
@@ -48,7 +49,7 @@ KEEP = ["total_return", "cagr", "ann_volatility", "sharpe", "max_drawdown", "bet
         "round_trips", "win_rate", "avg_gross_leverage", "avg_positions", "total_costs"]
 
 
-def variant_config(cfg: PipelineConfig, name: str) -> PipelineConfig:
+def variant_config(cfg: PairsConfig, name: str) -> PairsConfig:
     return replace(cfg, formation=replace(cfg.formation, **VARIANTS[name]))
 
 
@@ -70,9 +71,9 @@ def run_variant(args: tuple[str, str]) -> tuple[str, dict, str]:
     panel = load_panel(store, store.list_symbols("clean"), cfg.filters,
                        intervals=store.read_reference("universe_intervals"), indices=cfg.backtest.indices)
     groups = store.read_reference("security_master").drop_duplicates("symbol").set_index("symbol")[
-        cfg.formation.group_by]
+        cfg.backtest.group_by]
     t0 = time.time()
-    r = Backtester(cfg, panel, groups).run()
+    r = Backtester(cfg, panel, groups, strategy_factory=PairsStrategy).run()
     out = Path(cfg.backtest.out_dir) / "study" / name
     write_report(r, cfg, out, [f"Variant {name}: {VARIANTS[name]}"])
     rows = {"development": period_metrics(r, None, DEV_END),

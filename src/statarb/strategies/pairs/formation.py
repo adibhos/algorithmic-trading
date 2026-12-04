@@ -18,14 +18,15 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from quantcore.data.cleaning import run_lengths
+from quantcore.data.panel import PricePanel
+from quantcore.engine.costs import spread_bps_frame
 
 from statarb.analysis.clustering import candidate_pairs, cluster_within_groups, market_residual_returns
 from statarb.analysis.cointegration import benjamini_hochberg, engle_granger, johansen_confirms
 from statarb.analysis.mean_reversion import half_life, hurst_exponent
-from statarb.config import PipelineConfig
-from statarb.data.cleaning import run_lengths
-from statarb.data.panel import PricePanel
-from statarb.engine.costs import expected_gross_profit, pair_round_trip_cost, spread_bps_frame
+from statarb.config import PairsConfig
+from statarb.costs import expected_gross_profit, pair_round_trip_cost
 
 log = logging.getLogger(__name__)
 MARKET_SYMBOL = "SPY"
@@ -46,7 +47,7 @@ def set_formation_cache(path: str | Path | None) -> None:
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _cache_key(as_of: pd.Timestamp, cfg: PipelineConfig, tradable: list[str], groups: pd.Series,
+def _cache_key(as_of: pd.Timestamp, cfg: PairsConfig, tradable: list[str], groups: pd.Series,
                prices: pd.DataFrame) -> str:
     fc = cfg.formation
     parts = (str(as_of.date()), fc.lookback_sessions, fc.min_formation_coverage, fc.max_formation_gap,
@@ -94,7 +95,7 @@ def _group_and_test(w: PricePanel, tradable: list[str], groups: pd.Series, fc, n
 
 
 def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestamp,
-                  cfg: PipelineConfig) -> FormationResult:
+                  cfg: PairsConfig) -> FormationResult:
     fc, sc = cfg.formation, cfg.signals
     dates = panel.adj_close.index
     as_of = dates[dates <= pd.Timestamp(as_of)][-1]
@@ -113,10 +114,10 @@ def run_formation(panel: PricePanel, groups: pd.Series, as_of: str | pd.Timestam
                 if coverage[s] >= fc.min_formation_coverage and longest_gap[s] <= fc.max_formation_gap]
     funnel.append((f"1b >= {fc.min_formation_coverage:.0%} genuine prices, no gap > {fc.max_formation_gap}",
                    len(tradable)))
-    if fc.spread_model == "flat":
-        est_spread = pd.Series(fc.assumed_spread_bps, index=names)
+    if cfg.costs.spread_model == "flat":
+        est_spread = pd.Series(cfg.costs.assumed_spread_bps, index=names)
     else:  # trailing window only: the last row is the spread known at the formation close
-        est_spread = spread_bps_frame(w.dollar_volume[names], fc).iloc[-1]
+        est_spread = spread_bps_frame(w.dollar_volume[names], cfg.costs).iloc[-1]
 
     # Stages 2 and 3a statistics (cached: they depend on nothing tuned downstream) ----------
     key = path = None

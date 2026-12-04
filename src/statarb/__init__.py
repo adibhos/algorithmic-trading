@@ -1,10 +1,14 @@
-"""statarb: research and backtesting toolkit for statistical-arbitrage pairs trading.
+"""statarb: statistical-arbitrage pairs trading, built on the shared ``quantcore`` package.
 
 Layout
 ------
-statarb.data      Data pipeline: sources -> raw store -> cleaning -> clean store -> panels.
-statarb.config    Typed configuration loaded from YAML.
-statarb.cli       Command-line entry point (``statarb --help``).
+statarb.config               PairsConfig = quantcore PipelineConfig + formation + signals sections.
+statarb.analysis             Clustering, cointegration, mean-reversion tests; synthetic pair markets.
+statarb.strategies.pairs     Formation funnel, Kalman hedge, signals, PairsStrategy, random-pair null.
+statarb.engine.study         Pairs studies (formation cache, null runs) on the core study runner.
+statarb.cli                  ``statarb --help``: core data/backtest commands plus ``form``.
+
+Data, backtesting, costs, risk and reporting come from ``quantcore``.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

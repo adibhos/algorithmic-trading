@@ -7,25 +7,26 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 import pytest
+from quantcore.analysis.performance import annual_returns, drawdown_series, max_drawdown_duration, summary
+from quantcore.data.universe import snapshots_from_date_added, snapshots_to_intervals
+from quantcore.engine.backtest import Backtester, with_backtest
+from quantcore.engine.report import write_report
+from quantcore.strategies.base import PositionTarget, Strategy, StrategyOutput
 
 from helpers import synthetic_pair_panel
-from statarb.analysis.performance import annual_returns, drawdown_series, max_drawdown_duration, summary
-from statarb.config import CostConfig, PipelineConfig
-from statarb.data.universe import snapshots_from_date_added, snapshots_to_intervals
-from statarb.engine.backtest import Backtester, with_backtest
-from statarb.engine.report import write_report
-from statarb.strategies.base import PositionTarget, Strategy, StrategyOutput
+from statarb.config import CostConfig, PairsConfig
+from statarb.strategies.pairs import PairsStrategy
 
 BASE, GROUPS, PLANTED = synthetic_pair_panel(seed=5, end="2023-09-29")
 OPEN = BASE.close * np.exp(np.random.default_rng(1).normal(0, 0.002, BASE.close.shape))
 PANEL = replace(BASE, open=OPEN, dividend=BASE.close * 0.0)
 START = str(PANEL.close.index[260].date())
-CFG = with_backtest(PipelineConfig(), start=START)
+CFG = with_backtest(PairsConfig(), start=START)
 
 
 @pytest.fixture(scope="module")
 def result():
-    return Backtester(CFG, PANEL, GROUPS).run()
+    return Backtester(CFG, PANEL, GROUPS, strategy_factory=PairsStrategy).run()
 
 
 # -- accounting -----------------------------------------------------------------------------------
@@ -47,9 +48,9 @@ def test_costs_are_charged_and_reconcile(result):
     assert result.daily["costs"].sum() == pytest.approx(result.fills["cost"].sum())
     free = replace(CFG, costs=CostConfig(tiered_per_share=0, tiered_min=0, exchange_per_share=0,
                                          clearing_per_share=0, finra_taf_per_share=0, sec_fee_rate=0,
-                                         slippage_bps=0, borrow_rate_annual=0),
-                   formation=replace(CFG.formation, assumed_spread_bps=0.0, min_cost_coverage=0.0))
-    no_cost = Backtester(free, PANEL, GROUPS).run()
+                                         slippage_bps=0, borrow_rate_annual=0, assumed_spread_bps=0.0),
+                   formation=replace(CFG.formation, min_cost_coverage=0.0))
+    no_cost = Backtester(free, PANEL, GROUPS, strategy_factory=PairsStrategy).run()
     assert no_cost.fills["cost"].sum() == 0
     assert result.equity.iloc[-1] < no_cost.equity.iloc[-1]
 
@@ -68,14 +69,14 @@ def test_future_prices_cannot_change_past_results(result):
     shock.loc[cut:] = np.exp(np.random.default_rng(9).normal(0, 0.05, shock.loc[cut:].shape)).cumprod(axis=0)
     shocked = replace(PANEL, adj_close=PANEL.adj_close * shock, close=PANEL.close * shock,
                       open=PANEL.open * shock, log_returns=np.log(PANEL.adj_close * shock).diff())
-    other = Backtester(CFG, shocked, GROUPS).run()
+    other = Backtester(CFG, shocked, GROUPS, strategy_factory=PairsStrategy).run()
     before = result.daily.index < cut
     pd.testing.assert_series_equal(result.equity[before], other.equity[before])
 
 
 def test_next_close_mode_fills_at_close():
     cfg = with_backtest(CFG, fill="next_close")
-    r = Backtester(cfg, PANEL, GROUPS).run(end=PANEL.close.index[340])
+    r = Backtester(cfg, PANEL, GROUPS, strategy_factory=PairsStrategy).run(end=PANEL.close.index[340])
     for row in r.fills.head(20).itertuples():
         assert row.price == pytest.approx(PANEL.close.at[row.date, row.symbol])
 

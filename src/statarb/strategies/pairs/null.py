@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from quantcore.strategies.base import MarketSnapshot
 
 from statarb.analysis.mean_reversion import half_life
-from statarb.config import PipelineConfig
-from statarb.strategies.base import MarketSnapshot
+from statarb.config import PairsConfig
 
 from .formation import FormationResult, run_formation
 from .strategy import PairsStrategy
@@ -29,7 +29,7 @@ from .strategy import PairsStrategy
 class RandomPairsStrategy(PairsStrategy):
     name = "pairs_null"
 
-    def __init__(self, cfg: PipelineConfig, seed: int = 0, k: int | None = None):
+    def __init__(self, cfg: PairsConfig, seed: int = 0, k: int | None = None):
         super().__init__(cfg)
         self.rng = np.random.default_rng(seed)
         self.k = k            # fixed pairs per month; None = match the real funnel each month

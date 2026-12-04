@@ -7,15 +7,15 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 import pytest
+from quantcore.engine.core import EngineCore
+from quantcore.engine.orders import orders_from_targets
+from quantcore.engine.portfolio import Portfolio
+from quantcore.risk.killswitch import KillSwitch, RiskLevel
+from quantcore.risk.manager import EngineHealth, RiskManager
+from quantcore.strategies.base import BookView, MarketSnapshot, PositionTarget, Strategy, StrategyOutput
 
 from helpers import synthetic_pair_panel
-from statarb.config import PipelineConfig, RiskConfig
-from statarb.engine.core import EngineCore
-from statarb.engine.orders import orders_from_targets
-from statarb.engine.portfolio import Portfolio
-from statarb.risk.killswitch import KillSwitch, RiskLevel
-from statarb.risk.manager import EngineHealth, RiskManager
-from statarb.strategies.base import BookView, MarketSnapshot, PositionTarget, Strategy, StrategyOutput
+from statarb.config import PairsConfig, RiskConfig
 from statarb.strategies.pairs import PairsStrategy
 
 CAPITAL = 1_000_000.0
@@ -24,7 +24,7 @@ DATES = PANEL.adj_close.index[260:]
 
 
 def make_core(risk: RiskConfig | None = None, strategy: Strategy | None = None, ks_path=None) -> EngineCore:
-    cfg = PipelineConfig()
+    cfg = PairsConfig()
     risk = risk or cfg.risk
     cfg = replace(cfg, risk=risk)
     return EngineCore(strategy or PairsStrategy(cfg), RiskManager(risk), KillSwitch(ks_path),
@@ -101,7 +101,7 @@ class Exploding(PairsStrategy):
 
 def test_strategy_error_halts_latches_and_survives_restart(tmp_path):
     path = tmp_path / "killswitch.json"
-    core = make_core(strategy=Exploding(PipelineConfig(), fail_on=5), ks_path=path)
+    core = make_core(strategy=Exploding(PairsConfig(), fail_on=5), ks_path=path)
     results = run(core, DATES[:10])
     assert results[4].level == RiskLevel.HALT and "bug in strategy" in results[4].note
     assert all(r.level == RiskLevel.HALT and not r.orders for r in results[5:])
@@ -112,7 +112,7 @@ def test_strategy_error_halts_latches_and_survives_restart(tmp_path):
 
 def test_strategy_error_can_be_set_to_flatten():
     cfg = RiskConfig(on_strategy_error="flatten")
-    core = make_core(risk=cfg, strategy=Exploding(replace(PipelineConfig(), risk=cfg), fail_on=10**9))
+    core = make_core(risk=cfg, strategy=Exploding(replace(PairsConfig(), risk=cfg), fail_on=10**9))
     run(core, DATES[:120])
     assert core.book.positions, "need open positions for this test"
     core.strategy.fail_on = core.strategy.calls + 1

@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from statarb.config import PipelineConfig, load_config
+from statarb.config import PairsConfig, load_config
 from statarb.engine.study import Job, default_jobs, run_jobs, universe_cfg, warm_formation_cache
 
 log = logging.getLogger("sensitivity")
@@ -44,12 +44,12 @@ PARAMS = {  # section.field
 STEPS = (0.8, 0.9, 1.1, 1.2)
 
 
-def set_param(cfg: PipelineConfig, dotted: str, value) -> PipelineConfig:
+def set_param(cfg: PairsConfig, dotted: str, value) -> PairsConfig:
     section, name = dotted.split(".")
     return replace(cfg, **{section: replace(getattr(cfg, section), **{name: value})})
 
 
-def get_param(cfg: PipelineConfig, dotted: str):
+def get_param(cfg: PairsConfig, dotted: str):
     section, name = dotted.split(".")
     return getattr(getattr(cfg, section), name)
 

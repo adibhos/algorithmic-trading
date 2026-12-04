@@ -4,19 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "statarb"
-version = "0.1.0"
+version = "0.2.0"
 description = "Statistical-arbitrage pairs trading research: data pipeline, pair selection and walk-forward backtesting"
 readme = "README.md"
 requires-python = ">=3.11"
+# quantcore (data pipeline, backtester, costs, risk) is installed first from its own repo:
+#   pip install "quantcore @ git+https://github.com/adibhos/quant-core@v0.1.0"
 dependencies = [
+    "quantcore>=0.1.0",
     "numpy>=2.0",
     "pandas>=2.2",
-    "pyarrow>=15",
-    "exchange_calendars>=4.5",
-    "PyYAML>=6",
-    "requests>=2.31",
-    "lxml>=5",
-    "yfinance>=0.2.40",
     "scikit-learn>=1.4",
     "statsmodels>=0.14",
 ]

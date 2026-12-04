@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-
-from statarb.data.calendar import trading_sessions
-from statarb.data.panel import PricePanel
-from statarb.data.schema import conform_raw
+from quantcore.data.calendar import trading_sessions
+from quantcore.data.panel import PricePanel
+from quantcore.data.schema import conform_raw
 
 
 def make_bars(sessions: pd.DatetimeIndex, seed: int = 0, start_price: float = 100.0,

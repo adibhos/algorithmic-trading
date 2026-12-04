@@ -41,11 +41,6 @@ formation:                      # monthly pair selection (D-01..D-10)
   lookback_sessions: 252         # 12 months at most (D-32): form on months 1-12, trade month 13, roll 1 month
   min_formation_coverage: 0.95  # stage 1b: share of the window with genuine prices
   max_formation_gap: 5          # stage 1b: longest hole allowed in the window (sessions)
-  assumed_spread_bps: 3.0       # cost-model spread until live IBKR quotes are wired in
-  spread_model: flat            # flat | liquidity (wider spreads for thinner names, D-33; used for S&P 1500)
-  spread_reference_dollar_volume: 50000000
-  spread_max_multiple: 5.0
-  group_by: sector              # stage 2a: GICS sector from security_master
   optics_min_samples: 2         # stage 2b
   optics_xi: 0.05
   optics_max_eps: .inf          # no radius cap
@@ -74,6 +69,10 @@ signals:                        # daily rules (D-11..D-14)
   breakdown_lookback: 5
 
 costs:                          # IBKR tiered US equities; verify current rates (D-15)
+  assumed_spread_bps: 3.0       # cost-model spread until live IBKR quotes are wired in
+  spread_model: flat            # flat | liquidity (wider spreads for thinner names, D-33; used for S&P 1500)
+  spread_reference_dollar_volume: 50000000
+  spread_max_multiple: 5.0
   plan: tiered
   slippage_bps: 2.0
   borrow_rate_annual: 0.0025
@@ -118,4 +117,5 @@ backtest:                       # walk-forward backtest (`statarb backtest`, D-2
   max_fill_delay: 5             # sessions an order with no price is retried before it is dropped
   benchmark: SPY
   indices: [sp500]              # point-in-time membership used for eligibility
+  group_by: sector              # security_master column passed to strategies (pair candidates stay within it)
   out_dir: reports

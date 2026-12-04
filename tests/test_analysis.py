@@ -8,7 +8,7 @@ from helpers import synthetic_pair_panel
 from statarb.analysis.clustering import candidate_pairs, cluster_within_groups, market_residual_returns
 from statarb.analysis.cointegration import benjamini_hochberg, engle_granger, johansen_confirms
 from statarb.analysis.mean_reversion import half_life, hurst_exponent
-from statarb.config import PipelineConfig
+from statarb.config import PairsConfig
 from statarb.strategies.pairs.formation import run_formation
 
 
@@ -85,7 +85,7 @@ def test_hurst_distinguishes_regimes():
 # -- whole funnel -----------------------------------------------------------------------------
 def test_formation_finds_planted_pairs_and_rejects_noise():
     panel, sectors, planted = synthetic_pair_panel()
-    result = run_formation(panel, sectors, panel.adj_close.index[-1], PipelineConfig())
+    result = run_formation(panel, sectors, panel.adj_close.index[-1], PairsConfig())
     chosen = {tuple(sorted((r.y, r.x))) for r in result.selected.itertuples()}
     assert len(chosen & set(planted)) >= 5
     assert not any(s[3] == "N" for pair in chosen for s in pair)  # noise names are XXXN<k>
@@ -100,7 +100,7 @@ def test_multiple_testing_none_is_a_looser_baseline_and_bad_values_fail():
     from dataclasses import replace
 
     panel, sectors, _ = synthetic_pair_panel()
-    cfg = PipelineConfig()
+    cfg = PairsConfig()
     as_of = panel.adj_close.index[-1]
     strict = run_formation(panel, sectors, as_of, cfg)
     loose = run_formation(panel, sectors, as_of, replace(cfg, formation=replace(cfg.formation,

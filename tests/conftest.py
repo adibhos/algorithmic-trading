@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
+from quantcore.data.calendar import trading_sessions
 
 from helpers import make_bars
-from statarb.data.calendar import trading_sessions
 
 
 @pytest.fixture

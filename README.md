@@ -10,6 +10,10 @@ survivorship-aware price database, selects statistically robust pairs every mont
 adaptive hedge ratio under an independent risk manager, and evaluates the whole loop in a **walk-forward
 backtest** that runs the same code a live engine would. Execution target: Interactive Brokers.
 
+The data pipeline, backtester, cost model and risk manager live in the shared
+[quant-core](https://github.com/adibhos/quant-core) package (`quantcore`), which every strategy repository
+reuses. This repository holds only what is specific to pairs trading.
+
 ## Results in brief
 
 Walk-forward backtest on S&P 500 stocks, 2012–2026: $1M capital, next-open fills, IBKR costs, borrow fees
@@ -102,7 +106,7 @@ python scripts/sensitivity_study.py    # soft parameter test (each setting x0.8 
 python scripts/universe_study.py       # S&P 500 vs S&P 1500 search (needs `universe history --index sp400 sp600`)
 python scripts/universe_attribution.py # S&P 1500 profit split: large-cap vs mid/small-cap pairs
 # the Monte Carlo and sensitivity scripts take --universe sp1500
-pytest                                 # ~100 tests, synthetic data, no network
+pytest                                 # pairs tests (the core has its own suite), no network
 ```
 
 All settings live in [config/pipeline.yaml](config/pipeline.yaml). Broker settings for live trading go in a
@@ -125,16 +129,15 @@ git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](con
 ## Layout
 
 ```
-src/statarb/
-  config.py, cli.py    typed config (config/pipeline.yaml) and the `statarb` command
-  data/                sources (Yahoo, IBKR), store, universe, calendar, cleaning, validation, repair, panel
-  analysis/            clustering, cointegration, mean reversion, performance statistics, Monte Carlo
-  strategies/          base.py = strategy contract; pairs/ = formation, kalman, signals, strategy
-  risk/                manager (limits), killswitch (levels), var (VaR / ES / stress, sizing)
-  engine/              costs, portfolio ledger, orders, core (shared session step), backtest, report, study runner
-tests/                 pytest suite on synthetic data
-docs/                  results, methodology and decision log, architecture, data pipeline, code walkthrough
-scripts/               pre-registered studies behind docs/results.md: variants, Monte Carlo, sensitivity, universe
+src/statarb/                 (data, backtester, costs, risk, reporting: quantcore)
+  config.py, cli.py          PairsConfig = core config + formation + signals; `statarb` = core CLI + `form`
+  analysis/                  clustering, cointegration, mean reversion; synthetic pair markets
+  strategies/pairs/          formation funnel, Kalman hedge, signals, PairsStrategy, random-pair null
+  costs.py                   pair round-trip cost for the formation cost gate
+  engine/study.py            pairs studies (formation cache, null runs) on the core study runner
+tests/                       pytest suite on synthetic data
+docs/                        research note, results, methodology and decision log, architecture, code walkthrough
+scripts/                     pre-registered studies behind docs/results.md: variants, Monte Carlo, sensitivity, universe
 ```
 
 The `.py` files in the repository root (`main.py`, `regime_engine.py`, `strategies/`, `backtest/`, ...) are an

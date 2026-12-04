@@ -18,10 +18,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from quantcore.data.store import DataStore
+from quantcore.data.universe import all_symbols
 
 from statarb.config import load_config
-from statarb.data.store import DataStore
-from statarb.data.universe import all_symbols
 from statarb.engine.study import CACHE_DIR, DEV_END, Job, run_job, universe_cfg
 from statarb.strategies.pairs import formation as formation_mod
 

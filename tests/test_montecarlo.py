@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from quantcore.engine.costs import spread_bps_frame
+from quantcore.strategies.base import MarketSnapshot
 
 from helpers import synthetic_pair_panel
 from statarb.analysis.montecarlo import (
@@ -15,16 +17,14 @@ from statarb.analysis.montecarlo import (
     stationary_bootstrap_indices,
     synthetic_market,
 )
-from statarb.config import FormationConfig, PipelineConfig
-from statarb.engine.costs import spread_bps_frame
+from statarb.config import CostConfig, FormationConfig, PairsConfig
 from statarb.engine.study import Job, formation_dates, run_job
-from statarb.strategies.base import MarketSnapshot
 from statarb.strategies.pairs import formation as formation_mod
 from statarb.strategies.pairs.formation import run_formation
 from statarb.strategies.pairs.null import RandomPairsStrategy
 
 PANEL, GROUPS, PLANTED = synthetic_pair_panel(seed=5, end="2023-09-29")
-CFG = PipelineConfig()
+CFG = PairsConfig()
 
 
 def test_stationary_bootstrap_keeps_blocks_and_length():
@@ -83,9 +83,9 @@ def test_formation_window_is_capped_at_12_months():
 def test_liquidity_spread_widens_for_thin_names():
     dates = pd.bdate_range("2020-01-01", periods=100)
     dv = pd.DataFrame({"BIG": 1e9, "MID": 12.5e6, "TINY": 1e5}, index=dates)
-    flat = spread_bps_frame(dv, FormationConfig())
+    flat = spread_bps_frame(dv, CostConfig())
     assert (flat == 3.0).all().all()
-    liq = spread_bps_frame(dv, FormationConfig(spread_model="liquidity")).iloc[-1]
+    liq = spread_bps_frame(dv, CostConfig(spread_model="liquidity")).iloc[-1]
     assert liq["BIG"] == pytest.approx(3.0)
     assert liq["MID"] == pytest.approx(6.0)        # sqrt(50M / 12.5M) = 2x
     assert liq["TINY"] == pytest.approx(15.0)      # capped at 5x
