@@ -25,6 +25,7 @@ dependencies = [
 ibkr = ["ib_async>=1.0"]
 plot = ["matplotlib>=3.8"]
 dev = ["pytest>=8", "ruff>=0.5", "matplotlib>=3.8"]
+note = ["markdown>=3.5", "xhtml2pdf>=0.2.11"]   # scripts/build_research_note.py
 
 [project.scripts]
 statarb = "statarb.cli:main"

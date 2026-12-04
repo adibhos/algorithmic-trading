@@ -1,0 +1,193 @@
+# Do statistically selected stock pairs still pay? A walk-forward and Monte Carlo study of US equity pairs trading, 2012–2026
+
+*Research note · code and data pipeline: [github.com/adibhos/algorithmic-trading](https://github.com/adibhos/algorithmic-trading)*
+
+## Summary
+
+I built an end-to-end pairs-trading system covering the full workflow:
+
+- a survivorship-aware price database;
+- monthly pair selection with formal statistical tests;
+- daily trading with an adaptive hedge ratio and an independent risk manager;
+- an event-driven backtest that runs the same code a live engine would.
+
+On S&P 500 stocks from 2012 to 2026, with next-open fills and full Interactive Brokers costs, the selection rule
+chosen in advance made **+0.9% over 15 years**. Its Sharpe ratio of 0.68 in development fell to **0.01** in an
+untouched 2020+ holdout.
+
+Four further tests say the small profit is luck rather than skill:
+
+- **Bootstrap:** resampling the daily returns gives a Sharpe 90% range that barely clears zero.
+- **Random pairs:** random related pairs traded with identical rules do as well (p = 0.15).
+- **Small parameter changes:** moving a parameter by 20% erases it.
+- **Synthetic markets:** the same pipeline finds planted edges in simulated markets. A null result on real data
+  is therefore informative, but only for fast-reverting relationships.
+
+One lead survives most of the tests: a wider S&P 1500 search without multiple-testing control, which made +10%
+after costs. But almost all of its profit comes from mid/small-cap pairs, whose index history is
+survivorship-biased, so it remains open.
+
+## 1. Question
+
+Pairs trading bets that two related stocks which drift apart will drift back together. Gatev, Goetzmann and
+Rouwenhorst (2006) documented large excess returns from it, and later work (Do and Faff 2010; Krauss 2017)
+found those returns shrinking.
+
+The question here is narrow. Using only information available at each date, daily bars and realistic costs,
+**does a statistically disciplined pair-selection process still find pairs that pay in US large caps?** And if
+the answer is no, is that because nothing is there, or because the method cannot see it?
+
+## 2. Data
+
+| | |
+|---|---|
+| Universe | S&P 500 with point-in-time membership: a stock can be traded only on dates it was in the index. Extension: S&P MidCap 400 and SmallCap 600 |
+| Prices | Daily OHLCV, dividends and splits, 2010–2026, about 1,500 symbols (Yahoo; Interactive Brokers adapter included) |
+| Storage | Parquet. Raw vendor data is kept untouched, alongside a cleaned layer, reference tables, and a manifest recording each file's source, row count and content hash |
+| Updates | Incremental. Each update re-fetches a 14-day overlap and reloads a symbol's full history if a new dividend or split has restated it |
+| Cleaning | Flags rather than silent fixes: filled gaps, bad ticks that spike and revert, splits missed by the vendor, stale prices, extreme moves. Uses trailing windows only |
+| Validation | An independent checker applies 10 rules (calendar, schema, OHLC consistency, fills, derived columns, adjustments). Vendor errors with a known fix are repaired and re-checked. Anything else is quarantined (10 of 1,509 symbols) |
+| Eligibility | Decided as of the previous close: index member, at least one year of history, at least $50M median daily dollar volume, price of at least $10 |
+
+## 3. Method
+
+**Walk-forward.** On the first trading day of each month, pairs are formed using only the trailing 12 months
+(252 sessions). They are traded through the following month, then the process rolls forward one month. That
+gives 180 out-of-sample folds. The window is capped at 12 months because relationships between stocks drift;
+a 24-month variant was retired.
+
+**Selection funnel (each month).**
+
+1. **Group related stocks.** OPTICS density clustering (Ankerst et al. 1999) runs on return correlations
+   within each GICS sector, so only economically related stocks are paired.
+2. **Test for cointegration.** Each candidate pair gets an Engle–Granger test (Engle and Granger 1987) on log
+   prices, with the **Benjamini–Hochberg false-discovery rate** controlled at 5% across all of the month's tests.
+3. **Confirm.** Survivors need Johansen confirmation (Johansen 1991), a half-life between 2 and 30 sessions and
+   a Hurst exponent below 0.45.
+4. **Cost gate.** The expected profit per trade must cover estimated round-trip costs at least 2.5 times.
+
+**Trading.**
+
+- The hedge ratio is updated daily with a Kalman filter.
+- Entry when the spread's z-score passes ±2.0, exit at ±0.5, stop-loss at ±4.0, and a time stop after 3
+  half-lives.
+- Signals are computed at the close and filled at the **next open**.
+
+**Costs and risk.**
+
+- **Costs:** IBKR commissions with minimums, exchange, clearing and regulatory fees, half of a 3 bp spread plus
+  2 bp of slippage on each leg, short-borrow fees, and dividends paid on short legs.
+- **Risk:** an independent risk manager enforces per-pair, gross, net, liquidity (1% of daily volume), VaR and
+  drawdown limits.
+
+**Protocol (fixed before any run).**
+
+- Six variants were declared in advance: a 12- or 24-month window, each crossed with three test thresholds
+  (FDR 5%, FDR 10%, or a raw p-value below 5%).
+- One variant was chosen on **2012–2019 only**.
+- **2020 onward was a holdout**, reported for every variant and used for no decision.
+
+## 4. Results
+
+| Variant (12-month window) | Sharpe 2012–19 | Sharpe 2020+ | Return 2012–26 | Max drawdown | Round trips | Costs |
+|---|---:|---:|---:|---:|---:|---:|
+| **FDR 5% (chosen)** | **0.68** | **0.01** | **+0.9%** | −0.35% | 43 | $4.3k |
+| FDR 10% | 0.33 | 0.21 | +1.0% | −0.73% | 87 | $8.7k |
+| Raw p < 5% (no multiple-testing control) | −0.06 | −0.12 | −1.9% | −4.7% | 873 | $83.5k |
+
+![Six pre-declared variants: development vs holdout](results/variants.png)
+
+$1M of capital; market beta to SPY is 0.00. Each month about 200 related candidate pairs are tested.
+
+- **Few pairs pass the tests.** At a raw 5% threshold about 12 pairs pass, barely above the 10 that chance
+  alone would produce. With false-discovery control, an average of 0.3 pass.
+- **Multiple-testing control is the difference between flat and losing.** Without it, the strategy wins 55% of
+  its trades and still loses money: about $64k of profit before costs becomes a loss after $83k of costs.
+
+## 5. Is it skill or luck?
+
+| Test | What it asks | Result for the chosen rule |
+|---|---|---|
+| **Stationary block bootstrap** (Politis and Romano 1994), 5,000 paths, 21-day mean block | How lucky was this path? | Sharpe 0.37, 90% range 0.02 to 0.74 |
+| **Random-pair null**: the full walk-forward re-run with each month's pairs drawn at random from the same candidates, with the same count, rules and costs | Does selection beat chance? | **p = 0.15** (2012–26), **0.62** (2020+). No detectable skill |
+| **Synthetic markets** with planted cointegrated pairs | Can the method see an edge when one exists? | Finds 94% of strong pairs (Sharpe 1.2) and 53% of decaying ones. Picks 0.03 false pairs a month when there is no edge. Finds only **8%** of weak pairs (half-life about 14 sessions) |
+| **Soft parameter test**: each of 10 settings moved ±20% on its own | Plateau or spike? | **Spike.** Entry threshold ±20% gives a Sharpe of 0.03–0.17. A 10-month window gives −0.34 |
+
+![Bootstrap, random-pair null and synthetic markets](results/montecarlo/montecarlo.png)
+
+The synthetic test matters for interpreting the null result. The pipeline has power against fast-reverting
+relationships and good control of false positives. But it is close to blind to slow ones: a spread that halves
+in about three weeks does not pass the tests on 12 months of daily data. So on real data, "no edge found"
+means no *fast-reverting* edge.
+
+## 6. A lead: the S&P 1500 search
+
+Adding mid and small caps more than doubles the search, to about 440 candidate pairs a month. The liquidity
+floor drops to $10M a day, and spreads scale with liquidity up to 5 times the large-cap spread.
+
+The raw-p rule made **+10.1% over 2012–26** (Sharpe 0.34). It was positive in both periods: 0.46 in
+development and 0.27 in the holdout, over 1,512 round trips.
+
+| Check | Result |
+|---|---|
+| Bootstrap 90% Sharpe range | −0.02 to 0.69 |
+| Random-pair null (30 runs) | p = 0.03 for 2012–19, 0.23 for 2020+, 0.13 overall |
+| Soft parameter test | 7 of 10 settings hold. Sharpe stays between 0.03 and 0.39, never negative. A plateau, not a spike |
+| Profit by leg type | Two mid/small caps: **+$95k**. One mid/small cap: +$11k. Two S&P 500 stocks: **−$8k** |
+
+This is a better-behaved result than the chosen rule, but it is **not adopted**, for three reasons:
+
+- It was not the rule chosen in advance.
+- Its bootstrap range includes zero.
+- Its profit sits entirely in the part of the data that is not point-in-time. Mid- and small-cap index history
+  is built from today's members, so every one of those companies survived to 2026, and pairs of survivors are
+  more likely to have stayed together.
+
+## 7. Limitations
+
+- **Survivorship bias in mid/small-cap data.** Membership is not point-in-time; S&P 500 membership is.
+- **Free vendor data.** Yahoo adjusted prices have no delisted symbols, and their corporate-action history
+  needs repair.
+- **Daily bars only.** The average trade lasts about 2 sessions, so much of the reversion happens between bars
+  the strategy never sees.
+- **Small trade counts.** The chosen rule made 43 trades in 15 years, too few for a precise Sharpe estimate.
+- **Reduced Monte Carlo runs.** The random-pair tests used 12–30 runs per rule (the smallest possible p-value
+  is 1/31), so the p-values are coarse.
+- **Linear cost model.** Market impact is assumed to be linear and small. That holds at the strategy's gross
+  exposure (well under 1% of daily volume), not at larger size.
+
+## 8. What would change the conclusion
+
+1. **Survivorship-free mid/small-cap history** (Norgate Data or CRSP), re-running the S&P 1500 tests unchanged.
+   This either confirms the lead or shows how much survivorship bias inflates such results. Both outcomes are
+   worth reporting.
+2. **Intraday bars**, which give more observations per window. That raises power against the slow reversion
+   that daily data cannot detect.
+3. **Live paper trading** on Interactive Brokers, comparing realised fills and costs with the backtest's
+   assumptions.
+
+## Reproducing
+
+```
+pip install -e ".[dev]"
+statarb universe history --index sp500 sp400 sp600   # index membership
+statarb run                                # download, clean, validate
+python scripts/walk_forward_study.py       # Section 4
+python scripts/monte_carlo_study.py        # Section 5: bootstrap, null, synthetic
+python scripts/sensitivity_study.py        # Section 5: soft parameter test
+python scripts/universe_study.py           # Section 6
+```
+
+About 100 automated tests run on every push (GitHub Actions). Every design decision is logged with its
+rationale in [docs/methodology.md](methodology.md).
+
+## References
+
+- Ankerst, M., Breunig, M., Kriegel, H.-P., Sander, J. (1999). OPTICS: ordering points to identify the clustering structure. *ACM SIGMOD*.
+- Benjamini, Y., Hochberg, Y. (1995). Controlling the false discovery rate. *Journal of the Royal Statistical Society B*, 57(1).
+- Do, B., Faff, R. (2010). Does simple pairs trading still work? *Financial Analysts Journal*, 66(4).
+- Engle, R., Granger, C. (1987). Co-integration and error correction. *Econometrica*, 55(2).
+- Gatev, E., Goetzmann, W., Rouwenhorst, K. G. (2006). Pairs trading: performance of a relative-value arbitrage rule. *Review of Financial Studies*, 19(3).
+- Johansen, S. (1991). Estimation and hypothesis testing of cointegration vectors. *Econometrica*, 59(6).
+- Krauss, C. (2017). Statistical arbitrage pairs trading strategies: review and outlook. *Journal of Economic Surveys*, 31(2).
+- Politis, D., Romano, J. (1994). The stationary bootstrap. *Journal of the American Statistical Association*, 89(428).

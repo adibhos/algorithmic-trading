@@ -83,11 +83,11 @@ def chart(out: Path, boot: dict, null: pd.DataFrame, actual: dict, synth: pd.Dat
         plt.close(fig)
         return
     order = list(SCENARIOS)
-    data = [synth.loc[(synth["scenario"] == s) & (synth["base"] == "w252_bh05"), "full_sharpe"].dropna()
-            for s in order]   # no-edge runs that never trade have no Sharpe ratio
+    data = [synth.loc[(synth["scenario"] == s) & (synth["base"] == "w252_bh05"), "full_sharpe"].fillna(0.0)
+            for s in order]   # a run that never trades is flat: Sharpe 0
     ax.boxplot(data, tick_labels=order)
     ax.axhline(0, color="black", lw=0.8)
-    ax.set_title("3. Synthetic markets with a known answer\n(BH 5% rules, 4 years each)")
+    ax.set_title("3. Synthetic markets with a known answer\n(BH 5% rules, 4 years each; no trades = 0)")
     ax.set_ylabel("Sharpe ratio")
     fig.tight_layout()
     fig.savefig(out / "montecarlo.png", dpi=130)
@@ -102,6 +102,8 @@ def main() -> int:
     ap.add_argument("--paths", type=int, default=5000)
     ap.add_argument("--jobs", type=int, default=default_jobs())
     ap.add_argument("--universe", choices=["sp500", "sp1500"], default="sp500")
+    ap.add_argument("--chart-only", action="store_true",
+                    help="redraw montecarlo.png from saved null/synthetic runs (re-runs only the two real backtests)")
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
     if args.out is None:
@@ -135,6 +137,13 @@ def main() -> int:
                             "mean_month_return": float(folds["month_return"].mean())}
         log.info("%s: Sharpe %.2f, bootstrap 90%% CI [%.2f, %.2f], P(Sharpe>0)=%.2f", n, row["full_sharpe"],
                  dist.at["sharpe", "p05"], dist.at["sharpe", "p95"], dist.at["sharpe", "prob_positive"])
+
+    if args.chart_only:
+        synth_csv = args.out / "synthetic_runs.csv"
+        synth = pd.read_csv(synth_csv) if synth_csv.exists() else pd.DataFrame()
+        chart(args.out, boot, pd.read_csv(args.out / "null_runs.csv"), actual, synth)
+        log.info("chart redrawn -> %s", args.out / "montecarlo.png")
+        return 0
 
     # random-pair null --------------------------------------------------------------------------
     jobs = [Job(f"{n}_null{s}", c, strategy="null", seed=1000 + s, tags={"base": n})

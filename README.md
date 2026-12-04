@@ -1,5 +1,10 @@
 # Statistical-Arbitrage Pairs Trading
 
+[![CI](https://github.com/adibhos/algorithmic-trading/actions/workflows/ci.yml/badge.svg)](https://github.com/adibhos/algorithmic-trading/actions/workflows/ci.yml)
+
+**Research note (5 pages):** [PDF](docs/research_note.pdf) · [Markdown](docs/research_note.md): question, data, method,
+results, Monte Carlo tests, limitations.
+
 An end-to-end research and trading system for **pairs trading on US large-cap stocks**: it builds a
 survivorship-aware price database, selects statistically robust pairs every month, trades them daily with an
 adaptive hedge ratio under an independent risk manager, and evaluates the whole loop in a **walk-forward
