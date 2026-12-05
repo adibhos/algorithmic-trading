@@ -39,6 +39,16 @@ below that the v1 re-run "matches v1's published development Sharpe" no longer h
 used the same code and are being re-run (`docs/results.md` will be updated). The conclusion is the same and
 stronger: no version shows an edge.
 
+### Sharpe on returns in excess of T-bills (secondary, added after the run)
+
+The pre-registered statistic is the Sharpe ratio of raw daily returns. For comparison with the replication repo,
+`scripts/excess_sharpe.py` also computes it on returns in excess of the 3-month T-bill (DTB3, mean 1.7% a year over
+2012–2026), on the re-run's daily equity (`results/v2/excess_sharpe.csv`). These backtests credit no interest on cash,
+and the book is almost entirely cash, so subtracting the T-bill as run gives about −7 for all three runs: that
+measures the uncredited interest, not the strategy. With the T-bill credited on idle cash and then subtracted, the
+excess-return Sharpe equals the raw one to three decimals (v2 −0.07, ablation 0.19, v1 0.02). Verdicts are unchanged.
+Not modelled: margin requirements and short-sale rebates.
+
 ## Verdict (first run): no reliable edge (0 of 3 criteria)
 
 | Pre-registered criterion (2012–2026) | Result | Met? |

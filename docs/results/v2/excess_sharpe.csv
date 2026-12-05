@@ -1,0 +1,4 @@
+run,start,end,sharpe_raw,sharpe_excess_as_run,sharpe_excess_cash_credited,mean_cash_share,mean_tbill_ann
+v2 (CV thresholds),2012-01-04,2026-12-02,-0.0718,-7.1424,-0.0722,1.0000,0.0173
+ablation (default thresholds),2012-01-04,2026-12-02,0.1861,-7.3712,0.1856,1.0000,0.0173
+v1 (12-month window),2012-01-04,2026-12-02,0.0221,-7.3119,0.0221,1.0001,0.0173
