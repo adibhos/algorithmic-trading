@@ -290,3 +290,27 @@ def test_drawdown_reduce_does_not_deadlock_a_flat_book():
     rebase = core.risk.cfg.drawdown_rebase_sessions
     assert all(lv == RiskLevel.REDUCE for lv in levels[:rebase])
     assert all(lv == RiskLevel.NORMAL for lv in levels[rebase + 1:])
+
+
+def test_formation_day_prices_enter_the_kalman_filter_once():
+    """New pairs are warmed up on the window *before* today; on_bar then adds today's prices once."""
+    from statarb.strategies.pairs.kalman import KalmanHedge
+    from statarb.strategies.pairs.strategy import pair_id
+
+    cfg = PairsConfig()
+    strat = PairsStrategy(cfg)
+    day = DATES[0]
+    snap = MarketSnapshot(day, PANEL, GROUPS)
+    strat.on_bar(snap, BookView(CAPITAL, {}))
+    sc = strat.signal_cfg
+    logp = np.log(snap.history(cfg.formation.lookback_sessions).genuine_prices())
+    selected = strat.formations[-1].selected
+    assert len(selected) > 0
+    for r in selected.itertuples():
+        pair = logp[[r.y, r.x]].dropna()
+        spread = pair[r.y] - r.beta * pair[r.x]
+        obs_var = sc.kalman_obs_var if sc.kalman_obs_var is not None else float((spread - r.alpha).var())
+        ref = KalmanHedge(sc.kalman_delta, obs_var, init_beta=r.beta, init_alpha=r.alpha)
+        for yv, xv in pair.to_numpy():          # every session up to and including today, once each
+            ref.update(yv, xv)
+        np.testing.assert_allclose(strat.pairs[pair_id(r.y, r.x)].kalman.state, ref.state, rtol=1e-12)

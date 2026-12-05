@@ -130,8 +130,10 @@ class PairsStrategy(Strategy):
             obs_var = sc.kalman_obs_var if sc.kalman_obs_var is not None else float((spread - r.alpha).var())
             kf = KalmanHedge(sc.kalman_delta, obs_var, init_beta=r.beta, init_alpha=r.alpha)
             errors: deque = deque(maxlen=sc.zscore_window)
-            for yv, xv in pair.to_numpy():
-                errors.append(kf.update(yv, xv).error)  # warm-up: filter state and z scale ready on day 1
+            # Warm-up on the window *before* today: on_bar feeds today's prices to the filter right after
+            # formation, so including them here would count today's observation twice.
+            for yv, xv in pair.loc[pair.index < snapshot.as_of].to_numpy():
+                errors.append(kf.update(yv, xv).error)  # filter state and z scale ready on day 1
             self.pairs[pid] = PairState(pid, r.y, r.x, float(r.half_life), float(spread.diff().std()), kf,
                                         PairSignal(sc, float(r.half_life)), snapshot.as_of, errors)
         log.info("formation %s: %d pairs active (%d running off)", snapshot.as_of.date(),
