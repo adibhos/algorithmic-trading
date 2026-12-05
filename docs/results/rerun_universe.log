@@ -1,0 +1,11 @@
+05:12:30 formation cache warm: 180 formations for 1 configs
+05:12:30 cache warm for sp500 (34s)
+05:12:30 excluding 2 quarantined symbols (see `quantcore report`)
+05:14:27 formation cache warm: 180 formations for 1 configs
+05:14:27 cache warm for sp1500 (151s)
+05:22:20 done in 624s
+           name  full_sharpe  dev_sharpe  holdout_sharpe  full_total_return  full_round_trips  avg_pairs_selected  boot_sharpe_p05  boot_sharpe_p95
+0    sp500_bh05     0.022141    0.039360       -0.002734           0.000559              40.0            0.244444        -0.290325         0.387541
+1   sp500_raw05    -0.314197   -0.351763       -0.301894          -0.056990             876.0            6.227778        -0.719537         0.067461
+2   sp1500_bh05    -0.113243    0.196253       -0.310588          -0.005742              56.0            0.455556        -0.350891         0.154918
+3  sp1500_raw05     0.208740    0.191673        0.231797           0.060614            1526.0           11.433333        -0.186308         0.570567

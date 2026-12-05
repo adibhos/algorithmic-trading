@@ -1,0 +1,13 @@
+05:31:42 excluding 2 quarantined symbols (see `quantcore report`)
+05:33:23 formation cache warm: 180 formations for 1 configs
+05:33:24 cache warm (101s)
+05:39:57 w252_bh05: Sharpe -0.11, bootstrap 90% CI [-0.35, 0.15], P(Sharpe>0)=0.24
+05:40:04 w252_raw05: Sharpe 0.21, bootstrap 90% CI [-0.19, 0.57], P(Sharpe>0)=0.82
+06:41:23 w252_bh05 null: p(full)=0.548 p(holdout)=0.871
+06:41:23 w252_raw05 null: p(full)=0.097 p(holdout)=0.226
+06:41:23 null done (4181s)
+06:41:23 synthetic done (4181s)
+Empty DataFrame
+Columns: []
+Index: []
+06:41:25 done in 4183s -> docs\results\montecarlo_sp1500

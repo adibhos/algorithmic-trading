@@ -156,13 +156,16 @@ $10M/day, spreads scaled up to 5x for thinner names) more than doubles the searc
 
 | Universe, rule | Sharpe 2012-26 | 2012-19 | 2020+ | Return | Round trips | Pairs / month | Bootstrap 90% range |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| S&P 500, FDR 5% (chosen) | 0.37 | 0.68 | 0.00 | +0.9% | 40 | 0.2 | 0.02 to 0.74 |
-| S&P 500, raw p < 5% | -0.15 | -0.01 | -0.25 | -2.7% | 881 | 6.2 | -0.55 to 0.23 |
-| S&P 1500, FDR 5% | -0.12 | 0.24 | -0.33 | -0.6% | 53 | 0.5 | -0.37 to 0.15 |
-| S&P 1500, raw p < 5% | 0.34 | 0.46 | 0.27 | +10.1% | 1,512 | 11.4 | -0.02 to 0.69 |
+| S&P 500, FDR 5% (chosen) | 0.02 | 0.04 | −0.00 | +0.06% | 40 | 0.2 | −0.29 to 0.39 |
+| S&P 500, raw p < 5% | −0.31 | −0.35 | −0.30 | −5.7% | 876 | 6.2 | −0.72 to 0.07 |
+| S&P 1500, FDR 5% | −0.11 | 0.20 | −0.31 | −0.6% | 56 | 0.5 | −0.35 to 0.15 |
+| S&P 1500, raw p < 5% | **0.21** (0.34) | 0.19 (0.46) | 0.23 (0.27) | **+6.1%** (+10.1%) | 1,526 | 11.4 | −0.19 to 0.57 (−0.02 to 0.69) |
 
-The one encouraging line is the wider search without FDR control: positive in both periods, +10% over 15 years
-after costs. It is **not adopted**, for three reasons. It was not the pre-declared choice. Its bootstrap range
+Re-run on the fixed code (D-37); first-run values for the S&P 1500 raw-p rule in parentheses
+(`results/universe/universe_runs.csv` holds the re-run; the first run is in git history).
+
+The one encouraging line is still the wider search without FDR control: positive in both periods, +6.1% over 15
+years after costs (first run +10.1%). It is **not adopted**, for three reasons. It was not the pre-declared choice. Its bootstrap range
 still includes zero. And the S&P 400 / 600 members are today's members counted back to 2010 (Wikipedia gives
 no join dates), so the mid and small caps are survivors by construction, which flatters exactly this result. It
 is the lead worth testing properly: with survivorship-free mid-cap data and its own random-pair null.
@@ -173,17 +176,19 @@ is the lead worth testing properly: with survivorship-free mid-cap data and its 
 
 | Check | Result |
 |---|---|
-| Random-pair null (30 runs) | p = 0.13 over 2012-26, **0.03 in 2012-19** (beat every random run), 0.23 after 2019. Random pairs from the same candidates: median Sharpe -0.06 |
-| Soft parameter test (±20%) | **7 of 10 settings hold** and the Sharpe stays positive in every run (0.03 to 0.39). Fragile spots: entry threshold +20% (0.03), z-score window +20% (0.16), formation window -20% (0.09) |
-| Where the profit comes from | Closed trades net **+$98k**. Pairs of two mid/small caps: **+$95k** (533 trips, 59% wins). One mid/small leg: +$11k. Two S&P 500 stocks: **-$8k** (574 trips) |
+| Random-pair null (30 runs, re-run) | p = **0.10** over 2012-26 and **0.10 in 2012-19**, 0.23 after 2019 (first run 0.13, 0.03, 0.23). Random pairs from the same candidates: median Sharpe −0.09 |
+| Soft parameter test (±20%, re-run) | **8 of 10 settings hold** and the Sharpe stays positive in every run (0.04 to 0.28; first run 7 of 10, 0.03 to 0.39). Fragile spots: entry threshold −20% and +20% (0.04, 0.07), z-score window +20% (0.06) |
+| Where the profit comes from (re-run) | Closed trades net **+$58k** (first run +$98k). Pairs of two mid/small caps: **+$94k** (540 trips, 59% wins). One mid/small leg: −$5k (+$11k). Two S&P 500 stocks: **−$32k** (574 trips; first run −$8k) |
 
 ![sensitivity sp1500](results/sensitivity_sp1500/sensitivity.png)
 
 This is a much better-behaved result than the chosen rule: a plateau rather than a spike, and a selection that
-beats random pairs before 2020. But essentially all of the profit comes from pairs of mid and small caps,
+ranks near the top of the random runs (first run: beat every random run before 2020; re-run: p = 0.10, so no
+longer significant at 5% in any period). But essentially all of the profit comes from pairs of mid and small caps,
 which is exactly the part of the data built from today's index members. A pair of two companies that both
 survived to 2026 and stayed in the index is more likely to have kept moving together, so survivorship bias
-flatters this result most. The large-cap pairs, where membership is point-in-time, lose a little money.
+flatters this result most. The large-cap pairs, where membership is point-in-time, lose money ($32k in the
+re-run).
 So the lead is still open: it can only be confirmed or killed with survivorship-free mid- and small-cap
 history (CRSP or Norgate), re-run without changing anything else.
 

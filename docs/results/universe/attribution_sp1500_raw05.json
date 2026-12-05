@@ -1,15 +1,15 @@
 {
   "unparsed_position_ids": 0,
-  "round_trips": 1512,
-  "closed_trade_net_pnl": 97953.03614500705,
+  "round_trips": 1526,
+  "closed_trade_net_pnl": 58337.79324088477,
   "selected_pair_share_by_midsmall_legs": {
     "0": 0.33867832847424684,
     "1": 0.2944606413994169,
     "2": 0.36686103012633625
   },
   "net_pnl_by_bucket": {
-    "both S&P 500": -8264.22,
-    "both mid/small cap": 94732.35,
-    "one mid/small cap": 11484.9
+    "both S&P 500": -31512.41,
+    "both mid/small cap": 94397.55,
+    "one mid/small cap": -4547.35
   }
 }

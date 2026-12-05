@@ -25,8 +25,8 @@ Four further tests say there is no skill:
 - **Synthetic markets:** the same pipeline finds planted edges in simulated markets. A null result on real data
   is therefore informative, but only for fast-reverting relationships.
 
-One lead survives most of the tests: a wider S&P 1500 search without multiple-testing control, which made +10%
-after costs. But almost all of its profit comes from mid/small-cap pairs, whose index history is
+One lead survives most of the tests: a wider S&P 1500 search without multiple-testing control, which made +6.1%
+after costs (first run +10%). But almost all of its profit comes from mid/small-cap pairs, whose index history is
 survivorship-biased, so it remains open.
 
 A pre-registered second version (Section 7) chose the entry, exit and stop thresholds by purged, embargoed
@@ -134,15 +134,15 @@ means no *fast-reverting* edge.
 Adding mid and small caps more than doubles the search, to about 440 candidate pairs a month. The liquidity
 floor drops to $10M a day, and spreads scale with liquidity up to 5 times the large-cap spread.
 
-The raw-p rule made **+10.1% over 2012–26** (Sharpe 0.34). It was positive in both periods: 0.46 in
-development and 0.27 in the holdout, over 1,512 round trips.
+The raw-p rule made **+6.1% over 2012–26** (Sharpe 0.21; first run +10.1%, 0.34). It was positive in both
+periods: 0.19 in development and 0.23 in the holdout, over 1,526 round trips.
 
 | Check | Result |
 |---|---|
-| Bootstrap 90% Sharpe range | −0.02 to 0.69 |
-| Random-pair null (30 runs) | p = 0.03 for 2012–19, 0.23 for 2020+, 0.13 overall |
-| Soft parameter test | 7 of 10 settings hold. Sharpe stays between 0.03 and 0.39, never negative. A plateau, not a spike |
-| Profit by leg type | Two mid/small caps: **+$95k**. One mid/small cap: +$11k. Two S&P 500 stocks: **−$8k** |
+| Bootstrap 90% Sharpe range | −0.19 to 0.57 (first run −0.02 to 0.69) |
+| Random-pair null (30 runs) | p = 0.10 for 2012–19, 0.23 for 2020+, 0.10 overall (first run 0.03, 0.23, 0.13) |
+| Soft parameter test | 8 of 10 settings hold. Sharpe stays between 0.04 and 0.28, never negative. A plateau, not a spike |
+| Profit by leg type | Two mid/small caps: **+$94k**. One mid/small cap: −$5k. Two S&P 500 stocks: **−$32k** (first run +$95k, +$11k, −$8k) |
 
 This is a better-behaved result than the chosen rule, but it is **not adopted**, for three reasons:
 

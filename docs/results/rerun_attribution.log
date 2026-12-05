@@ -1,0 +1,9 @@
+                    count_2012-2019  count_2020+  sum_2012-2019  sum_2020+  net_pnl_total  win_rate
+bucket                                                                                             
+both S&P 500                    285          289      -11668.90  -19843.51      -31512.41      0.56
+both mid/small cap              198          342       48946.21   45451.34       94397.55      0.59
+one mid/small cap               185          227      -15360.82   10813.48       -4547.35      0.57
+0    0.338678
+1    0.294461
+2    0.366861
+Name: proportion, dtype: float64

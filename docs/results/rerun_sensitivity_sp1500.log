@@ -1,0 +1,15 @@
+06:41:31 excluding 2 quarantined symbols (see `quantcore report`)
+06:43:35 formation cache warm: 360 formations for 2 configs
+06:43:35 cache warm for windows [202, 252] (124s)
+07:10:00 done in 1709s
+  base_variant                           param  base_value  base_sharpe  min_sharpe  max_sharpe  base_holdout_sharpe  min_holdout_sharpe  max_holdout_sharpe  holds
+0   w252_raw05                 signals.entry_z        2.00      0.20874    0.043728    0.071739             0.231797            0.037394            0.111844  False
+1   w252_raw05                  signals.exit_z        0.50      0.20874    0.167473    0.264457             0.231797            0.181104            0.249583   True
+2   w252_raw05                  signals.stop_z        4.00      0.20874    0.161515    0.168706             0.231797            0.119242            0.416882   True
+3   w252_raw05           signals.zscore_window       63.00      0.20874    0.059303    0.282846             0.231797            0.103547            0.194464  False
+4   w252_raw05  signals.max_holding_half_lives        3.00      0.20874    0.201324    0.227780             0.231797            0.210782            0.225311   True
+5   w252_raw05             formation.fdr_alpha        0.05      0.20874    0.200765    0.201524             0.231797            0.139134            0.257530   True
+6   w252_raw05         formation.max_half_life       30.00      0.20874    0.208740    0.208740             0.231797            0.231797            0.231797   True
+7   w252_raw05             formation.max_hurst        0.45      0.20874    0.191237    0.264005             0.231797            0.229236            0.332781   True
+8   w252_raw05     formation.min_cost_coverage        2.50      0.20874    0.202735    0.208901             0.231797            0.221298            0.230926   True
+9   w252_raw05     formation.lookback_sessions      252.00      0.20874    0.139108    0.139108             0.231797            0.177289            0.177289   True

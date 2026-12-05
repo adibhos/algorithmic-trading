@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/adibhos/algorithmic-trading/actions/workflows/ci.yml/badge.svg)](https://github.com/adibhos/algorithmic-trading/actions/workflows/ci.yml)
 
-**Research note (5 pages):** [PDF](docs/research_note.pdf) · [Markdown](docs/research_note.md): question, data, method,
+**Research note (7 pages):** [PDF](docs/research_note.pdf) · [Markdown](docs/research_note.md): question, data, method,
 results, Monte Carlo tests, limitations.
 
 An end-to-end research and trading system for **pairs trading on US large-cap stocks**: it builds a
@@ -39,9 +39,10 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
   (permutation p = 0.43, 0.51 after 2019), and no ±20% parameter change lifts the Sharpe above 0.22. On
   synthetic markets the same pipeline finds a strong planted edge (94% of pairs, Sharpe 1.3) and stays out when
   there is none, but misses a weak, slow-reverting one: its blind spot.
-- **A wider S&P 1500 search** (mid and small caps, liquidity-scaled costs) is the one lead: +10% over 15 years
-  without FDR control, positive before and after 2020. It survives ±20% parameter changes (7 of 10 settings
-  hold, never negative) and beats random pairs before 2020 (p = 0.03), but not after (p = 0.23). Nearly all of
+- **A wider S&P 1500 search** (mid and small caps, liquidity-scaled costs) is the one lead: +6.1% over 15 years
+  without FDR control (first run +10%), positive before and after 2020. It survives ±20% parameter changes (8 of
+  10 settings hold, never negative) but does not beat random pairs at 5% in any period (p = 0.10 overall and
+  before 2020, 0.23 after; the first run gave 0.03 before 2020). Nearly all of
   its profit comes from mid/small-cap pairs, whose index membership is survivorship-biased, so it stays an
   open lead, not an adopted result ([details](docs/results.md#is-it-skill-or-luck-monte-carlo-and-robustness-tests)).
 
