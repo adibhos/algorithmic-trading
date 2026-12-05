@@ -44,6 +44,11 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
   its profit comes from mid/small-cap pairs, whose index membership is survivorship-biased, so it stays an
   open lead, not an adopted result ([details](docs/results.md#is-it-skill-or-luck-monte-carlo-and-robustness-tests)).
 
+- **v2: thresholds re-chosen every month by purged cross-validation did not help** ([write-up](docs/results_v2.md),
+  [pre-registration](docs/preregistration_v2.md)). With a 15-month window and entry / exit / stop z chosen
+  inside each window, the strategy made +0.3% over 2012–2026 (Sharpe 0.12), less than the same window with
+  default thresholds (0.14) and v1 (0.37); random pairs did as well (p = 0.55). 0 of 3 pre-registered criteria.
+
 The value here is the infrastructure and the discipline: point-in-time data, no look-ahead, honest costs, a
 pre-registered selection protocol and an untouched holdout. The conclusion it reaches is the one the
 literature does: daily-bar pairs trading on US large caps no longer pays after costs.
@@ -124,7 +129,7 @@ git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](con
 | Walk-forward backtester with IBKR costs, dividends, borrow; performance report | ✅ |
 | Monte Carlo (bootstrap, random-pair permutation test, synthetic markets) and soft parameter test | ✅ |
 | S&P 1500 search universe with liquidity-scaled costs | ✅ |
-| Parameter tuning by nested walk-forward with a held-out period | Planned |
+| Threshold tuning by purged cross-validation inside every walk-forward window (v2) | ✅ |
 | Live / paper execution through IBKR using the same `EngineCore` | Planned |
 
 ## Layout

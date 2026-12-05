@@ -1,0 +1,44 @@
+{
+  "full_sharpe": 0.11956210499531592,
+  "bootstrap_sharpe_90": [
+    -0.21094027081147157,
+    0.5031322339113649
+  ],
+  "null_runs": 30,
+  "null_p": 0.5483870967741935,
+  "null_p_2012_2019": 0.0967741935483871,
+  "null_p_2020_plus": 0.8064516129032258,
+  "null_median_sharpe": 0.16554746981412358,
+  "criteria": {
+    "sharpe_above_0.5": false,
+    "bootstrap_90_above_0": false,
+    "null_p_le_0.05": false
+  },
+  "verdict": "no reliable edge",
+  "choices": {
+    "months_with_cv": 180,
+    "default_overruled": 135,
+    "counts": {
+      "2/0.5/4": 45,
+      "2.5/0/5": 29,
+      "2/0/5": 18,
+      "2.5/0/4": 17,
+      "1.5/0/5": 16,
+      "2.5/0/3": 13,
+      "2.5/1/5": 11,
+      "2/0/3": 7,
+      "1.5/0/4": 4,
+      "2/0/4": 4,
+      "2.5/0.5/5": 4,
+      "1.5/0/3": 3,
+      "2.5/1/3": 3,
+      "2/1/5": 2,
+      "2/0.5/5": 2,
+      "2.5/0.5/4": 1,
+      "2/1/3": 1
+    },
+    "median_pool": 199.5
+  },
+  "runtime_s": 917,
+  "note": "2020+ was the v1 holdout and has been seen; it is not a fresh test."
+}
