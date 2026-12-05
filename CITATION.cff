@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Statistical-arbitrage pairs trading research"
+abstract: "Pairs selection (clustering, cointegration with FDR control) and walk-forward backtesting with costs, Monte Carlo nulls and sensitivity studies."
+authors:
+  - family-names: Hossain
+    given-names: Adib
+    affiliation: Independent
+repository-code: "https://github.com/adibhos/algorithmic-trading"
+license: MIT
+version: "0.2.0"
+date-released: "2026-12-04"
+type: software

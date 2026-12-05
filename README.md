@@ -153,3 +153,7 @@ for reference; the `statarb` package does not depend on them.
 - **Daily bars.** Fills at the next open use the opening print with an assumed half-spread and slippage, not
   intraday quotes; capacity and market impact beyond that are not modelled.
 - **Parameters are the textbook defaults**, set before running any backtest and not tuned on it.
+
+## Licence and citation
+
+MIT ([LICENSE](LICENSE)). To cite, see [CITATION.cff](CITATION.cff).
