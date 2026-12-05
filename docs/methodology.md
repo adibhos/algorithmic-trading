@@ -390,6 +390,19 @@ Daily monitoring runs on the selected pairs:
 - **Why.** A real effect sits on a plateau; one that appears only at the chosen values is noise. This answers
   Q-3's "report sensitivity tables, not just the best value".
 
+### D-36 v2: 15-month window and thresholds cross-validated in every window ✅
+- **Decision.** For the v2 study ([preregistration_v2.md](preregistration_v2.md)) the formation window is
+  15 months (315 sessions), which deliberately lifts D-32's 12-month cap (the config now allows up to 315).
+  Pair selection still runs on the whole window. Each month the entry / exit / stop z thresholds are chosen
+  from a 27-setting grid by purged, embargoed 5-fold blocked cross-validation on the window's Engle-Granger
+  pool (`strategies/pairs/tuning.py`, quantcore 0.3.0 `analysis.cv`), keeping the default 2.0 / 0.5 / 4
+  unless a setting beats it by more than one paired standard error.
+- **Why.** v1 fixed thresholds at textbook values and chose its variant once on 2012–2019. Re-choosing inside
+  every window keeps each traded month out of sample with no development / holdout split. Five folds of 63
+  sessions need a longer window than 252; 315 keeps the window close to D-32's intent.
+- **Caveats.** The v1 holdout (2020+) has been seen, so it is not a fresh test in v2. Selection uses the
+  validation blocks, so CV scores are optimistic in level; only their ranking is used.
+
 ---
 
 ## Open questions (to settle in walk-forward)
