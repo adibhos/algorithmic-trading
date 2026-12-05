@@ -184,7 +184,7 @@ written down and committed before any run (`docs/preregistration_v2.md`).
   111 months). Those choices won inside each window, but they did not improve the next month's trades. The
   few pairs actually selected (0–7 a month) are a small, unusual subset of the pool that was scored, and
   in-window spreads revert by construction, which favours holding to the mean. Neither explanation was tested.
-- The longer window cost more than tuning changed (0.37 → 0.14 with the same thresholds). That makes the v1
+- The longer window cost more than tuning changed (0.37 to 0.14 with the same thresholds). That makes the v1
   result look fragile to the window length as well as to the thresholds, which agrees with the parameter test
   in Section 5.
 
