@@ -32,7 +32,7 @@ jobs:
           if [ -n "$QUANTCORE_TOKEN" ]; then
             git config --global url."https://x-access-token:${QUANTCORE_TOKEN}@github.com/adibhos/quant-core".insteadOf "https://github.com/adibhos/quant-core"
           fi
-          pip install "quantcore[dev] @ git+https://github.com/adibhos/quant-core@v0.2.0"
+          pip install "quantcore[dev] @ git+https://github.com/adibhos/quant-core@v0.3.0"
       - name: Install
         run: pip install -e ".[dev]"
       - name: Lint (ruff)
