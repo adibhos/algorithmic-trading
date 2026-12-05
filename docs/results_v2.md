@@ -8,7 +8,38 @@ and dividends. Raw outputs: [`results/v2/`](results/v2/). Script: `scripts/v2_st
 **Already seen:** 2020 onward was v1's holdout. It is reported below as one part of a continuous stream, but
 it is not a fresh test.
 
-## Verdict: no reliable edge (0 of 3 criteria)
+## Re-run after the code review (2026-12-05): verdict unchanged, numbers lower
+
+A code review found two bugs that touch every run below (logged in
+[`preregistration_v2.md`](preregistration_v2.md#change-log)): on a formation day a new pair's Kalman filter saw
+that day's prices twice, and quantcore's daily-loss and per-pair loss limits were fractions of starting capital
+rather than equity (fixed in quantcore v0.4.1). The study was re-run unchanged otherwise. **The re-run is now the
+reported result;** the original numbers are kept in the sections below, marked "first run".
+
+| 2012-01 → 2026-12, re-run | v2: CV thresholds | Ablation: default thresholds | v1: 12-month window |
+|---|---|---|---|
+| Sharpe (first run) | **−0.07** (0.12) | 0.19 (0.14) | 0.02 (0.37) |
+| Total return | −0.21% | +0.48% | +0.06% |
+| Max drawdown | −0.98% | −0.66% | −0.53% |
+| Round trips | 53 | 54 | 40 |
+| Sharpe 2012–2019 (first run) | 0.46 (0.50) | 0.56 (0.47) | 0.04 (0.68) |
+| Sharpe 2020+ (first run) | −0.39 (−0.11) | −0.04 (−0.04) | −0.00 (−0.00) |
+
+| Pre-registered criterion | Re-run | First run | Met? |
+|---|---|---|---|
+| Sharpe above 0.5 | −0.07 | 0.12 | **No** |
+| Bootstrap 90% Sharpe interval above 0 | [−0.38, 0.34] | [−0.21, 0.50] | **No** |
+| Random-pair null p ≤ 0.05 (30 runs) | p = 0.81 (null median 0.09) | p = 0.55 (null median 0.17) | **No** |
+
+Null p by period in the re-run: 0.13 over 2012–2019, 0.97 over 2020+. The cross-validation choices are unchanged
+(they do not depend on either bug): default kept in 45 of 180 months.
+
+What changes in the reading: v1's development-period Sharpe on this code is 0.04, not 0.68, so the claim in §1
+below that the v1 re-run "matches v1's published development Sharpe" no longer holds: v1's own published studies
+used the same code and are being re-run (`docs/results.md` will be updated). The conclusion is the same and
+stronger: no version shows an edge.
+
+## Verdict (first run): no reliable edge (0 of 3 criteria)
 
 | Pre-registered criterion (2012–2026) | Result | Met? |
 |---|---|---|
