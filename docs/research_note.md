@@ -1,6 +1,6 @@
 # Do statistically selected stock pairs still pay? A walk-forward and Monte Carlo study of US equity pairs trading, 2012–2026
 
-*Research note · code and data pipeline: [github.com/adibhos/algorithmic-trading](https://github.com/adibhos/algorithmic-trading)*
+*Adib Hossain, Independent · research note, December 2026 · code and data pipeline: [github.com/adibhos/algorithmic-trading](https://github.com/adibhos/algorithmic-trading)*
 
 ## Summary
 
@@ -26,6 +26,10 @@ Four further tests say the small profit is luck rather than skill:
 One lead survives most of the tests: a wider S&P 1500 search without multiple-testing control, which made +10%
 after costs. But almost all of its profit comes from mid/small-cap pairs, whose index history is
 survivorship-biased, so it remains open.
+
+A pre-registered second version (Section 7) chose the entry, exit and stop thresholds by purged, embargoed
+cross-validation inside every training window. It made things no better: Sharpe **0.12** over 2012–2026, and
+random pairs traded with the same thresholds did as well (p = 0.55).
 
 ## 1. Question
 
@@ -143,7 +147,51 @@ This is a better-behaved result than the chosen rule, but it is **not adopted**,
   is built from today's members, so every one of those companies survived to 2026, and pairs of survivors are
   more likely to have stayed together.
 
-## 7. Limitations
+## 7. Version 2: choosing the thresholds by cross-validation
+
+Version 1 fixed the trading thresholds (entry ±2.0, exit ±0.5, stop ±4.0) in advance. A natural objection is
+that the null result is about those numbers rather than about the pairs. Version 2 tests that, with a design
+written down and committed before any run (`docs/preregistration_v2.md`).
+
+**Design.**
+
+- Each month, the thresholds are chosen from a grid of 27 settings (entry 1.5 / 2.0 / 2.5, exit 0 / 0.5 /
+  1.0, stop 3 / 4 / 5) by **5-fold blocked cross-validation inside the training window**. Folds are
+  contiguous blocks; training days within 21 sessions of the validation block are dropped on both sides
+  (purging and embargo, López de Prado 2018). Hedge ratio, intercept, residual variance and half-life are fitted on the
+  training folds only, and each setting is scored by the Sharpe ratio of the validation block after costs,
+  pooled across the 100–350 candidate pairs that reach the cointegration test that month.
+- **Default unless clearly better:** the v1 setting is kept unless the best setting beats it by more than one
+  standard error of the five paired fold differences.
+- To make five one-quarter folds possible, the window grows from 12 to 15 months. An **ablation** run with the
+  15-month window and the v1 thresholds separates the effect of the window from the effect of the tuning.
+
+**Results (2012–2026, same engine, costs and fills as v1).**
+
+| | v2: 15 months, CV thresholds | Ablation: 15 months, v1 thresholds | v1: 12 months, v1 thresholds |
+|---|---:|---:|---:|
+| Sharpe 2012–2026 | **0.12** | 0.14 | 0.37 |
+| Sharpe 2012–2019 | 0.50 | 0.47 | 0.68 |
+| Sharpe 2020+ (seen in v1) | −0.11 | −0.04 | −0.00 |
+| Total return | +0.32% | +0.37% | +0.88% |
+| Round trips | 54 | 55 | 40 |
+
+![v2 thresholds chosen each month and the random-pair null](results/v2/choices_and_null.png)
+
+- **None of the three pre-registered criteria was met:** Sharpe above 0.5 (0.12); a bootstrap 90% interval
+  above zero ([−0.21, 0.50]); a random-pair null p-value of at most 0.05 (p = 0.55 over 30 runs).
+- The cross-validation overruled the default in 135 of 180 months, most often by exiting at the mean (z = 0,
+  111 months). Those choices won inside each window, but they did not improve the next month's trades. The
+  few pairs actually selected (0–7 a month) are a small, unusual subset of the pool that was scored, and
+  in-window spreads revert by construction, which favours holding to the mean. Neither explanation was tested.
+- The longer window cost more than tuning changed (0.37 → 0.14 with the same thresholds). That makes the v1
+  result look fragile to the window length as well as to the thresholds, which agrees with the parameter test
+  in Section 5.
+
+So the null result is not an artefact of the thresholds. The 2020+ part of the v2 run is not a fresh test,
+since v1's holdout had been seen.
+
+## 8. Limitations
 
 - **Survivorship bias in mid/small-cap data.** Membership is not point-in-time; S&P 500 membership is.
 - **Free vendor data.** Yahoo adjusted prices have no delisted symbols, and their corporate-action history
@@ -156,7 +204,7 @@ This is a better-behaved result than the chosen rule, but it is **not adopted**,
 - **Linear cost model.** Market impact is assumed to be linear and small. That holds at the strategy's gross
   exposure (well under 1% of daily volume), not at larger size.
 
-## 8. What would change the conclusion
+## 9. What would change the conclusion
 
 1. **Survivorship-free mid/small-cap history** (Norgate Data or CRSP), re-running the S&P 1500 tests unchanged.
    This either confirms the lead or shows how much survivorship bias inflates such results. Both outcomes are
@@ -176,6 +224,7 @@ python scripts/walk_forward_study.py       # Section 4
 python scripts/monte_carlo_study.py        # Section 5: bootstrap, null, synthetic
 python scripts/sensitivity_study.py        # Section 5: soft parameter test
 python scripts/universe_study.py           # Section 6
+python scripts/v2_study.py                 # Section 7 (pre-registered v2)
 ```
 
 About 100 automated tests run on every push (GitHub Actions). Every design decision is logged with its
@@ -189,5 +238,6 @@ rationale in [docs/methodology.md](methodology.md).
 - Engle, R., Granger, C. (1987). Co-integration and error correction. *Econometrica*, 55(2).
 - Gatev, E., Goetzmann, W., Rouwenhorst, K. G. (2006). Pairs trading: performance of a relative-value arbitrage rule. *Review of Financial Studies*, 19(3).
 - Johansen, S. (1991). Estimation and hypothesis testing of cointegration vectors. *Econometrica*, 59(6).
+- López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley.
 - Krauss, C. (2017). Statistical arbitrage pairs trading strategies: review and outlook. *Journal of Economic Surveys*, 31(2).
 - Politis, D., Romano, J. (1994). The stationary bootstrap. *Journal of the American Statistical Association*, 89(428).
