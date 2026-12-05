@@ -16,10 +16,13 @@ data_store/
 # Personal notes (kept locally, not published)
 Research.docx
 
+# Earlier SPY regime bot: kept locally only, not part of this project
+legacy/
+
 # Vendor market data: licence forbids redistribution. Download your own copy.
 data/**/*.csv
 
-# Trained model artifacts (binary; regenerate with hmm_training.py)
+# Binary model artifacts
 *.pkl
 
 # Backtest output (rebuild with `statarb backtest`; curated results live in docs/results/)

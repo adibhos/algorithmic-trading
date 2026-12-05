@@ -246,7 +246,7 @@ Daily monitoring runs on the selected pairs:
   - Snapshot accessors stop at `as_of`, so look-ahead is impossible by construction.
   - Targets are idempotent ("hold 300", not "buy 300"): after a rejection, partial fill or restart, the next diff is automatically correct.
   - The book is the record of what is held; strategy state is only intent. Found by test: when the risk manager scaled an entry down, the strategy kept re-sending its original size, and the fat-finger guard halted the run. The strategy now reads holdings from the book, and the risk manager decides for itself what counts as adding exposure instead of trusting the strategy's label.
-- **Rejected.** The legacy design (root `strategies/`): strategies pulled their own data through a data provider, and the backtester recomputed indicators separately from the strategies, so backtest and live logic could drift apart.
+- **Rejected.** An earlier design (an SPY bot that predates this project, not published): strategies pulled their own data through a data provider, and the backtester recomputed indicators separately from the strategies, so backtest and live logic could drift apart.
 
 ### D-25 Escalation levels and a latched kill switch ✅
 

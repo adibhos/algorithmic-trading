@@ -119,8 +119,7 @@ python scripts/universe_attribution.py # S&P 1500 profit split: large-cap vs mid
 pytest                                 # pairs tests (the core has its own suite), no network
 ```
 
-All settings live in [config/pipeline.yaml](config/pipeline.yaml). Broker settings for live trading go in a
-git-ignored `config/settings.yaml` (template: [config/settings.example.yaml](config/settings.example.yaml)).
+All settings live in [config/pipeline.yaml](config/pipeline.yaml).
 
 ## Project status
 
@@ -149,10 +148,6 @@ tests/                       pytest suite on synthetic data
 docs/                        research note, results, methodology and decision log, architecture, code walkthrough
 scripts/                     pre-registered studies behind docs/results.md: variants, Monte Carlo, sensitivity, universe
 ```
-
-The `.py` files in the repository root (`main.py`, `regime_engine.py`, `strategies/`, `backtest/`, ...) are an
-earlier single-instrument SPY regime-switching bot (HMM / HSMM regimes routing to rule-based strategies), kept
-for reference; the `statarb` package does not depend on them.
 
 ## Limitations
 

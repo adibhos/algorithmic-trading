@@ -9,9 +9,6 @@ the spread model is now under `costs:` and `group_by` under `backtest:`. No code
 file is for, what its classes hold, and what each function does and why. Read it top to bottom once and
 you should be able to open any file and recognise what you are looking at.
 
-The legacy SPY options / regime bot in the repository root (`main.py`, `regime_engine.py`,
-`strategies/`, `backtest/`, ...) is not covered: none of it is used by `statarb`.
-
 ---
 
 ## 0. The big picture in one paragraph
