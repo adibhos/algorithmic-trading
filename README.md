@@ -93,6 +93,7 @@ a plain-English tour of every module is in [docs/code_walkthrough.md](docs/code_
 ```bash
 python -m venv .venv
 .venv\Scripts\activate                 # macOS / Linux: source .venv/bin/activate
+pip install "quantcore @ git+https://github.com/adibhos/quant-core@v0.3.0"   # the shared core, pinned
 pip install -e ".[dev]"
 
 statarb universe snapshot              # today's S&P 500 / Nasdaq-100 members and sectors (Wikipedia)
