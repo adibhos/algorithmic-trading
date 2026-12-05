@@ -36,7 +36,7 @@ Null p by period in the re-run: 0.13 over 2012–2019, 0.97 over 2020+. The cros
 
 What changes in the reading: v1's development-period Sharpe on this code is 0.04, not 0.68, so the claim in §1
 below that the v1 re-run "matches v1's published development Sharpe" no longer holds: v1's own published studies
-used the same code and are being re-run (`docs/results.md` will be updated). The conclusion is the same and
+used the same code and were re-run too (`docs/results.md`, decision D-37); they now give the same 0.04. The conclusion is the same and
 stronger: no version shows an edge.
 
 ### Sharpe on returns in excess of T-bills (secondary, added after the run)

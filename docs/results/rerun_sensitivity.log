@@ -1,0 +1,24 @@
+04:43:30 formation cache warm: 540 formations for 3 configs
+04:43:30 cache warm for windows [202, 227, 252] (180s)
+05:10:39 done in 1809s
+   base_variant                           param  base_value  base_sharpe  min_sharpe  max_sharpe  base_holdout_sharpe  min_holdout_sharpe  max_holdout_sharpe  holds
+0     w252_bh05                 signals.entry_z        2.00     0.022141    0.032932    0.175362            -0.002734           -0.156939            0.084447  False
+1     w252_bh05                  signals.exit_z        0.50     0.022141    0.022141    0.065486            -0.002734           -0.002734            0.104177   True
+2     w252_bh05                  signals.stop_z        4.00     0.022141    0.081666    0.180891            -0.002734            0.043268            0.362689  False
+3     w252_bh05           signals.zscore_window       63.00     0.022141    0.114611    0.222685            -0.002734           -0.002642            0.023129  False
+4     w252_bh05  signals.max_holding_half_lives        3.00     0.022141    0.022141    0.022141            -0.002734           -0.002734           -0.002734   True
+5     w252_bh05             formation.fdr_alpha        0.05     0.022141   -0.028232    0.042516            -0.002734           -0.056202            0.209924   True
+6     w252_bh05         formation.max_half_life       30.00     0.022141    0.022141    0.022141            -0.002734           -0.002734           -0.002734   True
+7     w252_bh05             formation.max_hurst        0.45     0.022141    0.022141    0.022141            -0.002734           -0.002734           -0.002734   True
+8     w252_bh05     formation.min_cost_coverage        2.50     0.022141    0.022141    0.022141            -0.002734           -0.002734           -0.002734   True
+9     w252_bh05     formation.lookback_sessions      252.00     0.022141   -0.343442   -0.231369            -0.002734           -0.490205           -0.285338  False
+10   w252_raw05                 signals.entry_z        2.00    -0.314197   -0.243493   -0.145751            -0.301894           -0.313212           -0.045130  False
+11   w252_raw05                  signals.exit_z        0.50    -0.314197   -0.277716   -0.201972            -0.301894           -0.286250           -0.148200   True
+12   w252_raw05                  signals.stop_z        4.00    -0.314197   -0.240929   -0.209215            -0.301894           -0.226320           -0.083089   True
+13   w252_raw05           signals.zscore_window       63.00    -0.314197   -0.350147   -0.084496            -0.301894           -0.291932           -0.197049  False
+14   w252_raw05  signals.max_holding_half_lives        3.00    -0.314197   -0.314501   -0.309833            -0.301894           -0.302415           -0.294152   True
+15   w252_raw05             formation.fdr_alpha        0.05    -0.314197   -0.367640   -0.238259            -0.301894           -0.388276           -0.192755   True
+16   w252_raw05         formation.max_half_life       30.00    -0.314197   -0.314197   -0.314197            -0.301894           -0.301894           -0.301894   True
+17   w252_raw05             formation.max_hurst        0.45    -0.314197   -0.306247   -0.240177            -0.301894           -0.274912           -0.161031   True
+18   w252_raw05     formation.min_cost_coverage        2.50    -0.314197   -0.318947   -0.312182            -0.301894           -0.310262           -0.299952   True
+19   w252_raw05     formation.lookback_sessions      252.00    -0.314197   -0.788808   -0.253795            -0.301894           -0.990430           -0.241435  False

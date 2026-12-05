@@ -1,0 +1,15 @@
+w252_bh05    done in 917s: dev Sharpe 0.04, holdout Sharpe -0.00
+w252_bh10    done in 921s: dev Sharpe -0.14, holdout Sharpe 0.05
+w252_raw05   done in 1017s: dev Sharpe -0.35, holdout Sharpe -0.30
+
+chosen on development Sharpe: w252_bh05
+   variant      period  total_return    cagr  ann_volatility  sharpe  max_drawdown  beta_to_benchmark  round_trips  win_rate  avg_gross_leverage  avg_positions  total_costs
+ w252_bh05 development        0.0006  0.0001          0.0019  0.0394       -0.0037             0.0001         26.0    0.5385              0.0030         0.0298    2615.4214
+ w252_bh05     holdout       -0.0000 -0.0000          0.0015 -0.0027       -0.0026            -0.0000         14.0    0.5000              0.0019         0.0184    1287.5266
+ w252_bh05        full        0.0006  0.0000          0.0018  0.0221       -0.0053            -0.0000         40.0    0.5250              0.0025         0.0245    3902.9480
+ w252_bh10 development       -0.0024 -0.0003          0.0022 -0.1375       -0.0054             0.0004         43.0    0.5349              0.0054         0.0542    4206.7193
+ w252_bh10     holdout        0.0009  0.0001          0.0025  0.0525       -0.0052            -0.0001         37.0    0.5676              0.0052         0.0518    3591.8953
+ w252_bh10        full       -0.0015 -0.0001          0.0024 -0.0428       -0.0059             0.0001         80.0    0.5500              0.0053         0.0531    7798.6146
+w252_raw05 development       -0.0263 -0.0033          0.0094 -0.3518       -0.0315             0.0054        397.0    0.5491              0.0546         0.5472   38628.3540
+w252_raw05     holdout       -0.0315 -0.0046          0.0150 -0.3019       -0.0561             0.0095        479.0    0.5595              0.0936         0.9344   43235.6745
+w252_raw05        full       -0.0570 -0.0039          0.0123 -0.3142       -0.0687             0.0082        876.0    0.5548              0.0726         0.7267   81864.0284

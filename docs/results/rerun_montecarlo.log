@@ -1,0 +1,18 @@
+03:14:40 formation cache warm: 180 formations for 1 configs
+03:14:40 cache warm (34s)
+03:17:14 w252_bh05: Sharpe 0.02, bootstrap 90% CI [-0.29, 0.39], P(Sharpe>0)=0.57
+03:17:20 w252_raw05: Sharpe -0.31, bootstrap 90% CI [-0.72, 0.07], P(Sharpe>0)=0.09
+03:54:34 w252_bh05 null: p(full)=0.431 p(holdout)=0.510
+03:54:34 w252_raw05 null: p(full)=0.824 p(holdout)=0.863
+03:54:34 null done (2428s)
+04:40:26 synthetic done (5180s)
+        scenario        base  runs  median_sharpe  p05_sharpe  share_positive  detection_rate  false_pairs_per_month  pairs_per_month
+0  decaying edge   w252_bh05    24       0.755444    0.205681        0.958333        0.526933               0.023649         6.346847
+1  decaying edge  w252_raw05    24       0.731352    0.074317        0.958333        0.548330               0.034910         6.614865
+2        no edge   w252_bh05    24       0.097606   -0.458653        0.333333             NaN                    NaN         0.031532
+3        no edge  w252_raw05    24      -0.288853   -1.050635        0.333333             NaN                    NaN         3.734234
+4    strong edge   w252_bh05    24       1.318763    0.665759        1.000000        0.944069               0.024775        11.353604
+5    strong edge  w252_raw05    24       1.369739    0.596443        1.000000        0.946884               0.031532        11.394144
+6      weak edge   w252_bh05    24      -0.262424   -0.993149        0.166667        0.081456               0.007883         0.985360
+7      weak edge  w252_raw05    24      -0.498495   -1.374438        0.000000        0.218375               0.031532         2.652027
+04:40:27 done in 5181s -> docs\results\montecarlo

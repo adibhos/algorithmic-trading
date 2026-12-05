@@ -403,6 +403,19 @@ Daily monitoring runs on the selected pairs:
 - **Caveats.** The v1 holdout (2020+) has been seen, so it is not a fresh test in v2. Selection uses the
   validation blocks, so CV scores are optimistic in level; only their ranking is used.
 
+### D-37 Re-run every published study after the code review ✅
+- **Decision.** A code review on 2026-12-05 found that a new pair's Kalman filter saw its formation-day prices
+  twice, that quantcore's daily-loss and per-pair loss limits were fractions of starting capital rather than
+  equity, and that a quantcore data-quality flag used the next day's price (quantcore v0.4.1, now pinned). Every
+  published study (walk-forward, Monte Carlo, soft parameter test, S&P 1500 search, v2) is re-run unchanged on
+  the fixed code and the re-run becomes the reported result, with first-run numbers kept beside it.
+- **Why.** A result produced by code known to be wrong cannot stay the headline, whichever way the fix moves it.
+- **What differs from the first run.** The 504-session variants (retired by D-32) were not re-run; the Monte
+  Carlo and parameter scripts' run counts had been raised since the first run (null 12 to 50, synthetic 6 to 24,
+  parameter steps ±10% added) and the re-run uses the current settings. The chosen rule is unchanged.
+- **Effect.** The chosen rule's full-period Sharpe fell from 0.35 to 0.02; random-pair p rose from 0.15 to 0.43.
+  The verdict (no edge) is unchanged.
+
 ---
 
 ## Open questions (to settle in walk-forward)

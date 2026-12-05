@@ -23,21 +23,22 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
 ![variants](docs/results/variants.png)
 
 - **Rigorous selection finds very few tradable pairs.** About 200 related candidates are tested each month,
-  and with false-discovery control an average of 0.3 pass. The chosen variant made **+0.9% over 15 years with
-  a -0.35% worst drawdown and zero market beta**. Its development Sharpe of 0.68 fell to 0.01 out of sample,
-  so there is no evidence of an edge worth trading.
-- **Skipping multiple-testing control loses money.** The same machinery without it trades about 870 times,
-  wins 55–56% of trades, and still loses 1.9–3.8% once ~$80k of costs are paid. The selected pairs pass the
+  and with false-discovery control an average of 0.3 pass. The chosen variant made **+0.06% over 15 years with
+  a −0.53% worst drawdown and zero market beta** (Sharpe 0.04 in development, −0.00 out of sample): no edge.
+  These are the numbers after a code review fixed bugs in the hedge-ratio filter and the loss limits; the first
+  run gave +0.9% and a development Sharpe of 0.68 that fell to 0.01 out of sample.
+- **Skipping multiple-testing control loses money.** The same machinery without it trades about 875 times,
+  wins 55% of trades, and still loses 5.7% once ~$82k of costs are paid. The selected pairs pass the
   5% test about as often as chance alone predicts.
 - **The backtest caught a real risk-management bug.** A drawdown limit put the strategy in exits-only mode.
   Exits-only meant a flat book, and a flat book could never recover the drawdown, so one variant stayed
   switched off for 7.5 years. It is fixed and covered by a regression test.
 
-- **Monte Carlo and robustness tests say the small positive result is luck.** The walk-forward forms pairs
-  on the trailing 12 months and trades month 13, rolling monthly. Random related pairs traded with the same
-  rules do as well (permutation p = 0.15, 0.62 after 2019). Moving the entry threshold or the window by 20%
-  erases or reverses the result. On synthetic markets the same pipeline finds a strong planted edge (94% of
-  pairs, Sharpe 1.2) and stays out when there is none, but misses a weak, slow-reverting one: its blind spot.
+- **Monte Carlo and robustness tests find no skill.** The walk-forward forms pairs on the trailing 12 months
+  and trades month 13, rolling monthly. Random related pairs traded with the same rules do as well
+  (permutation p = 0.43, 0.51 after 2019), and no ±20% parameter change lifts the Sharpe above 0.22. On
+  synthetic markets the same pipeline finds a strong planted edge (94% of pairs, Sharpe 1.3) and stays out when
+  there is none, but misses a weak, slow-reverting one: its blind spot.
 - **A wider S&P 1500 search** (mid and small caps, liquidity-scaled costs) is the one lead: +10% over 15 years
   without FDR control, positive before and after 2020. It survives ±20% parameter changes (7 of 10 settings
   hold, never negative) and beats random pairs before 2020 (p = 0.03), but not after (p = 0.23). Nearly all of
@@ -46,8 +47,10 @@ only, and 2020 onward was held out for evaluation ([full write-up](docs/results.
 
 - **v2: thresholds re-chosen every month by purged cross-validation did not help** ([write-up](docs/results_v2.md),
   [pre-registration](docs/preregistration_v2.md)). With a 15-month window and entry / exit / stop z chosen
-  inside each window, the strategy made +0.3% over 2012–2026 (Sharpe 0.12), less than the same window with
-  default thresholds (0.14) and v1 (0.37); random pairs did as well (p = 0.55). 0 of 3 pre-registered criteria.
+  inside each window, the strategy lost 0.2% over 2012–2026 (Sharpe −0.07), less than the same window with
+  default thresholds (0.19); random pairs did better (p = 0.81). 0 of 3 pre-registered criteria. These are the
+  numbers after a code review fixed two bugs (a Kalman filter that saw formation-day prices twice, and loss limits
+  measured against starting capital rather than equity); the first run gave 0.12, also 0 of 3.
 
 The value here is the infrastructure and the discipline: point-in-time data, no look-ahead, honest costs, a
 pre-registered selection protocol and an untouched holdout. The conclusion it reaches is the one the
@@ -98,7 +101,7 @@ a plain-English tour of every module is in [docs/code_walkthrough.md](docs/code_
 ```bash
 python -m venv .venv
 .venv\Scripts\activate                 # macOS / Linux: source .venv/bin/activate
-pip install "quantcore @ git+https://github.com/adibhos/quant-core@v0.3.0"   # the shared core, pinned
+pip install "quantcore @ git+https://github.com/adibhos/quant-core@v0.4.1"   # the shared core, pinned
 pip install -e ".[dev]"
 
 statarb universe snapshot              # today's S&P 500 / Nasdaq-100 members and sectors (Wikipedia)

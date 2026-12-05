@@ -12,14 +12,16 @@ I built an end-to-end pairs-trading system covering the full workflow:
 - an event-driven backtest that runs the same code a live engine would.
 
 On S&P 500 stocks from 2012 to 2026, with next-open fills and full Interactive Brokers costs, the selection rule
-chosen in advance made **+0.9% over 15 years**. Its Sharpe ratio of 0.68 in development fell to **0.01** in an
-untouched 2020+ holdout.
+chosen in advance made **+0.06% over 15 years** (Sharpe 0.04 in development, −0.00 in an untouched 2020+
+holdout). These are the numbers after a code review fixed bugs in the hedge-ratio filter and the loss limits; the
+first run, reported in earlier versions of this note, gave +0.9% and a development Sharpe of 0.68 that fell to
+0.01 in the holdout.
 
-Four further tests say the small profit is luck rather than skill:
+Four further tests say there is no skill:
 
-- **Bootstrap:** resampling the daily returns gives a Sharpe 90% range that barely clears zero.
-- **Random pairs:** random related pairs traded with identical rules do as well (p = 0.15).
-- **Small parameter changes:** moving a parameter by 20% erases it.
+- **Bootstrap:** resampling the daily returns gives a Sharpe 90% range centred on zero (−0.29 to 0.39).
+- **Random pairs:** random related pairs traded with identical rules do as well (p = 0.43; first run 0.15).
+- **Small parameter changes:** no ±20% change gives a Sharpe above 0.22; a shorter window turns it negative.
 - **Synthetic markets:** the same pipeline finds planted edges in simulated markets. A null result on real data
   is therefore informative, but only for fast-reverting relationships.
 
@@ -28,8 +30,8 @@ after costs. But almost all of its profit comes from mid/small-cap pairs, whose 
 survivorship-biased, so it remains open.
 
 A pre-registered second version (Section 7) chose the entry, exit and stop thresholds by purged, embargoed
-cross-validation inside every training window. It made things no better: Sharpe **0.12** over 2012–2026, and
-random pairs traded with the same thresholds did as well (p = 0.55).
+cross-validation inside every training window. It made things no better: Sharpe **−0.07** over 2012–2026
+(first run 0.12), and random pairs traded with the same thresholds did better (p = 0.81).
 
 ## 1. Question
 
@@ -95,9 +97,12 @@ a 24-month variant was retired.
 
 | Variant (12-month window) | Sharpe 2012–19 | Sharpe 2020+ | Return 2012–26 | Max drawdown | Round trips | Costs |
 |---|---:|---:|---:|---:|---:|---:|
-| **FDR 5% (chosen)** | **0.68** | **0.01** | **+0.9%** | −0.35% | 43 | $4.3k |
-| FDR 10% | 0.33 | 0.21 | +1.0% | −0.73% | 87 | $8.7k |
-| Raw p < 5% (no multiple-testing control) | −0.06 | −0.12 | −1.9% | −4.7% | 873 | $83.5k |
+| **FDR 5% (chosen)** | **0.04** (0.68) | **−0.00** (0.01) | **+0.06%** (+0.9%) | −0.53% | 40 | $3.9k |
+| FDR 10% | −0.14 (0.33) | 0.05 (0.21) | −0.15% (+1.0%) | −0.59% | 80 | $7.8k |
+| Raw p < 5% (no multiple-testing control) | −0.35 (−0.06) | −0.30 (−0.12) | −5.7% (−1.9%) | −6.9% | 876 | $81.9k |
+
+Re-run on the fixed code; first-run values in parentheses. The 24-month-window variants of the first run were
+retired before the review (decision D-32) and not re-run.
 
 ![Six pre-declared variants: development vs holdout](results/variants.png)
 
@@ -106,16 +111,16 @@ $1M of capital; market beta to SPY is 0.00. Each month about 200 related candida
 - **Few pairs pass the tests.** At a raw 5% threshold about 12 pairs pass, barely above the 10 that chance
   alone would produce. With false-discovery control, an average of 0.3 pass.
 - **Multiple-testing control is the difference between flat and losing.** Without it, the strategy wins 55% of
-  its trades and still loses money: about $64k of profit before costs becomes a loss after $83k of costs.
+  its trades and still loses money: roughly $25k of profit before costs becomes a loss after $82k of costs.
 
 ## 5. Is it skill or luck?
 
 | Test | What it asks | Result for the chosen rule |
 |---|---|---|
-| **Stationary block bootstrap** (Politis and Romano 1994), 5,000 paths, 21-day mean block | How lucky was this path? | Sharpe 0.37, 90% range 0.02 to 0.74 |
-| **Random-pair null**: the full walk-forward re-run with each month's pairs drawn at random from the same candidates, with the same count, rules and costs | Does selection beat chance? | **p = 0.15** (2012–26), **0.62** (2020+). No detectable skill |
-| **Synthetic markets** with planted cointegrated pairs | Can the method see an edge when one exists? | Finds 94% of strong pairs (Sharpe 1.2) and 53% of decaying ones. Picks 0.03 false pairs a month when there is no edge. Finds only **8%** of weak pairs (half-life about 14 sessions) |
-| **Soft parameter test**: each of 10 settings moved ±20% on its own | Plateau or spike? | **Spike.** Entry threshold ±20% gives a Sharpe of 0.03–0.17. A 10-month window gives −0.34 |
+| **Stationary block bootstrap** (Politis and Romano 1994), 5,000 paths, 21-day mean block | How lucky was this path? | Sharpe 0.02, 90% range −0.29 to 0.39 (first run 0.37, 0.02 to 0.74) |
+| **Random-pair null**: the full walk-forward re-run 50 times with each month's pairs drawn at random from the same candidates, with the same count, rules and costs | Does selection beat chance? | **p = 0.43** (2012–26), **0.51** (2020+); first run 0.15 and 0.62 with 12 runs. No detectable skill |
+| **Synthetic markets** with planted cointegrated pairs (24 per cell) | Can the method see an edge when one exists? | Finds 94% of strong pairs (Sharpe 1.3) and 53% of decaying ones. Picks 0.03 false pairs a month when there is no edge. Finds only **8%** of weak pairs (half-life about 14 sessions) |
+| **Soft parameter test**: each of 10 settings moved ±20% on its own | Is there a result to protect? | **No.** Sharpe from −0.23 (10-month window) to 0.22; the base (0.02) is near the bottom. First run: a spike, 0.37 at the base |
 
 ![Bootstrap, random-pair null and synthetic markets](results/montecarlo/montecarlo.png)
 
@@ -170,23 +175,26 @@ written down and committed before any run (`docs/preregistration_v2.md`).
 
 | | v2: 15 months, CV thresholds | Ablation: 15 months, v1 thresholds | v1: 12 months, v1 thresholds |
 |---|---:|---:|---:|
-| Sharpe 2012–2026 | **0.12** | 0.14 | 0.37 |
-| Sharpe 2012–2019 | 0.50 | 0.47 | 0.68 |
-| Sharpe 2020+ (seen in v1) | −0.11 | −0.04 | −0.00 |
-| Total return | +0.32% | +0.37% | +0.88% |
-| Round trips | 54 | 55 | 40 |
+| Sharpe 2012–2026 (first run) | **−0.07** (0.12) | 0.19 (0.14) | 0.02 (0.37) |
+| Sharpe 2012–2019 | 0.46 (0.50) | 0.56 (0.47) | 0.04 (0.68) |
+| Sharpe 2020+ (seen in v1) | −0.39 (−0.11) | −0.04 (−0.04) | −0.00 (−0.00) |
+| Total return | −0.21% | +0.48% | +0.06% |
+| Round trips | 53 | 54 | 40 |
+
+Re-run after the code review; first-run values in parentheses (`docs/results_v2.md`).
 
 ![v2 thresholds chosen each month and the random-pair null](results/v2/choices_and_null.png)
 
-- **None of the three pre-registered criteria was met:** Sharpe above 0.5 (0.12); a bootstrap 90% interval
-  above zero ([−0.21, 0.50]); a random-pair null p-value of at most 0.05 (p = 0.55 over 30 runs).
+- **None of the three pre-registered criteria was met:** Sharpe above 0.5 (−0.07; first run 0.12); a bootstrap
+  90% interval above zero ([−0.38, 0.34]; first run [−0.21, 0.50]); a random-pair null p-value of at most 0.05
+  (p = 0.81 over 30 runs; first run 0.55).
 - The cross-validation overruled the default in 135 of 180 months, most often by exiting at the mean (z = 0,
   111 months). Those choices won inside each window, but they did not improve the next month's trades. The
   few pairs actually selected (0–7 a month) are a small, unusual subset of the pool that was scored, and
   in-window spreads revert by construction, which favours holding to the mean. Neither explanation was tested.
-- The longer window cost more than tuning changed (0.37 to 0.14 with the same thresholds). That makes the v1
-  result look fragile to the window length as well as to the thresholds, which agrees with the parameter test
-  in Section 5.
+- In the first run the longer window cost more than tuning changed (0.37 to 0.14 with the same thresholds). On
+  the fixed code the 15-month window with default thresholds does slightly better than v1 (0.19 against 0.02),
+  and tuning made it worse (−0.07). All of these differences are well inside the noise of the random-pair null.
 
 So the null result is not an artefact of the thresholds. The 2020+ part of the v2 run is not a fresh test,
 since v1's holdout had been seen.
@@ -198,9 +206,9 @@ since v1's holdout had been seen.
   needs repair.
 - **Daily bars only.** The average trade lasts about 2 sessions, so much of the reversion happens between bars
   the strategy never sees.
-- **Small trade counts.** The chosen rule made 43 trades in 15 years, too few for a precise Sharpe estimate.
-- **Reduced Monte Carlo runs.** The random-pair tests used 12–30 runs per rule (the smallest possible p-value
-  is 1/31), so the p-values are coarse.
+- **Small trade counts.** The chosen rule made 40 trades in 15 years, too few for a precise Sharpe estimate.
+- **Limited Monte Carlo runs.** The random-pair tests used 30–50 runs per rule (the smallest possible p-value
+  is 1/51), so the p-values are coarse.
 - **Linear cost model.** Market impact is assumed to be linear and small. That holds at the strategy's gross
   exposure (well under 1% of daily volume), not at larger size.
 
