@@ -96,7 +96,7 @@ not tuned.
 - 2026-12-05, after the v2 results were reported (code review, plan task 13): two bugs fixed and the whole
   v2 study re-run unchanged otherwise. (1) Pairs strategy: on a formation day a new pair's Kalman filter was
   warmed up on a window that included that day's prices, and `on_bar` then fed the same prices again (commit
-  4c7daaa). (2) quantcore v0.4.1: the daily-loss and per-pair loss limits were fractions of starting capital
+  b7fe6c2). (2) quantcore v0.4.1: the daily-loss and per-pair loss limits were fractions of starting capital
   instead of equity. Results before and after are both in `docs/results_v2.md`; the verdict is unchanged
   (no criterion met). quantcore's large-move flag fix in the same release only takes effect when the data is
   re-cleaned; the stored data was not (219 of 5.58 million symbol-days would change flag).
