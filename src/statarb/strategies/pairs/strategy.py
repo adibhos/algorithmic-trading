@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
+from quantcore.engine.costs import spread_bps_frame
 from quantcore.risk.var import vol_target_notional
 from quantcore.strategies.base import BookView, MarketSnapshot, PositionTarget, Strategy, StrategyOutput
 
@@ -30,6 +31,7 @@ from statarb.config import PairsConfig
 from .formation import FormationResult, run_formation
 from .kalman import KalmanHedge
 from .signals import PairSignal
+from .tuning import TuneResult, tune_cached
 
 log = logging.getLogger(__name__)
 TRADE_EVENTS = {"enter", "exit", "stop", "time_stop", "rebalance"}
@@ -69,6 +71,8 @@ class PairsStrategy(Strategy):
         self.pairs: dict[str, PairState] = {}
         self.last_formation: pd.Timestamp | None = None
         self.formations: list[FormationResult] = []
+        self.signal_cfg = cfg.signals            # this month's thresholds (v2: chosen by CV each formation)
+        self.tunings: list[TuneResult] = []
 
     # -- formation --------------------------------------------------------------------------
     def _needs_formation(self, as_of: pd.Timestamp) -> bool:
@@ -79,13 +83,36 @@ class PairsStrategy(Strategy):
         """The month's pairs. Overridden by the random-pair null model (Monte Carlo)."""
         return run_formation(snapshot.history(), snapshot.groups, snapshot.as_of, self.cfg)
 
+    def tune(self, snapshot: MarketSnapshot, result: FormationResult, logp: pd.DataFrame,
+             window) -> TuneResult | None:
+        """v2: cross-validate the thresholds on the window's Engle-Granger pool (docs/preregistration_v2.md)."""
+        pool = result.pairs[result.pairs["eg_pvalue"].notna()] if "eg_pvalue" in result.pairs else result.pairs
+        if pool.empty:
+            return None
+        as_of = snapshot.as_of
+        close = window.close.loc[as_of]
+        if self.cfg.costs.spread_model == "flat":
+            spread = pd.Series(self.cfg.costs.assumed_spread_bps, index=close.index)
+        else:
+            spread = spread_bps_frame(window.dollar_volume, self.cfg.costs).iloc[-1]
+        return tune_cached(logp, close, spread, pool.reset_index(drop=True), self.cfg, as_of)
+
     def _form(self, snapshot: MarketSnapshot) -> None:
-        sc = self.cfg.signals
         result = self.select(snapshot)
         self.formations.append(result)
         self.last_formation = snapshot.as_of
         window = snapshot.history(self.cfg.formation.lookback_sessions)
         logp = np.log(window.genuine_prices())
+        if self.cfg.tuning.enabled:
+            tuned = self.tune(snapshot, result, logp, window)
+            entry, exit_, stop = tuned.chosen if tuned is not None else (
+                self.cfg.signals.entry_z, self.cfg.signals.exit_z, self.cfg.signals.stop_z)
+            self.signal_cfg = replace(self.cfg.signals, entry_z=entry, exit_z=exit_, stop_z=stop)
+            if tuned is not None:
+                self.tunings.append(tuned)
+            for st in self.pairs.values():       # the month's thresholds apply to every pair held
+                st.signal.cfg = self.signal_cfg
+        sc = self.signal_cfg
         chosen = {pair_id(r.y, r.x): r for r in result.selected.itertuples()}
 
         for pid, st in list(self.pairs.items()):
@@ -166,6 +193,19 @@ class PairsStrategy(Strategy):
         return {"last_formation": str(self.last_formation),
                 "pairs": {pid: {"position": st.signal.position, "beta_held": st.signal.beta_held,
                                 "retiring": st.retiring} for pid, st in self.pairs.items()}}
+
+    def tuning_log(self) -> pd.DataFrame:
+        """One row per formation with CV: chosen and best setting, margin, SE, pool size, trades."""
+        rows = []
+        for t in self.tunings:
+            c = t.choice
+            means = c.mean_scores
+            rows.append({"as_of": t.as_of, "chosen": "/".join(f"{v:g}" for v in t.chosen),
+                         "best": "/".join(f"{v:g}" for v in c.best), "overruled": c.overruled,
+                         "margin": c.margin, "se": c.se, "default_score": means[c.default],
+                         "best_score": means[c.best], "pool": t.pool_size,
+                         "default_trades": t.trades[c.default], "chosen_trades": t.trades[c.chosen]})
+        return pd.DataFrame(rows)
 
     def formation_log(self) -> pd.DataFrame:
         """One row per monthly formation: funnel counts, number selected and the selected pair ids."""

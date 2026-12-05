@@ -21,7 +21,9 @@ from quantcore.config import (  # noqa: F401  (re-exported for scripts and tests
 )
 from quantcore.config import load_config as _load_config
 
-MAX_LOOKBACK_SESSIONS = 252   # 12 months of NYSE sessions
+# D-32 capped the formation window at 12 months (252 sessions). D-36 (v2 design, docs/preregistration_v2.md)
+# lifts the cap to 15 months (315 sessions) so a window can hold 5 purged cross-validation folds of 63.
+MAX_LOOKBACK_SESSIONS = 315
 
 
 @dataclass(frozen=True)
@@ -58,11 +60,11 @@ class FormationConfig:
     max_pairs_per_symbol: int = 1
 
     def __post_init__(self) -> None:
-        # D-32: market relationships change quickly, so a pair is never formed on more than the
-        # trailing 12 months (252 sessions) and is always traded on the month after it.
+        # D-32 / D-36: market relationships change quickly, so a pair is never formed on more than the
+        # trailing 15 months (v1 used 12) and is always traded on the month after it.
         if not 20 <= self.lookback_sessions <= MAX_LOOKBACK_SESSIONS:
             raise ValueError(f"formation.lookback_sessions must be in [20, {MAX_LOOKBACK_SESSIONS}] "
-                             f"(12 months at most), not {self.lookback_sessions}")
+                             f"(15 months at most), not {self.lookback_sessions}")
 
 
 @dataclass(frozen=True)
@@ -86,9 +88,31 @@ class SignalConfig:
 
 
 @dataclass(frozen=True)
+class TuningConfig:
+    """v2: choose entry / exit / stop z in every formation window by purged blocked k-fold CV.
+
+    The default setting is the ``signals`` section's thresholds; it is kept unless a grid setting
+    beats it by more than one paired standard error (quantcore.analysis.cv). Off by default (v1).
+    """
+
+    enabled: bool = False
+    entry_z: tuple[float, ...] = (1.5, 2.0, 2.5)
+    exit_z: tuple[float, ...] = (0.0, 0.5, 1.0)
+    stop_z: tuple[float, ...] = (3.0, 4.0, 5.0)
+    folds: int = 5
+    embargo: int = 21                   # sessions dropped from training on each side of a validation block
+    holding_days_for_cost: float = 10.0  # borrow-cost horizon in the CV's per-trade cost
+
+    def __post_init__(self) -> None:
+        for name in ("entry_z", "exit_z", "stop_z"):
+            object.__setattr__(self, name, tuple(float(v) for v in getattr(self, name)))
+
+
+@dataclass(frozen=True)
 class PairsConfig(PipelineConfig):
     formation: FormationConfig = field(default_factory=FormationConfig)
     signals: SignalConfig = field(default_factory=SignalConfig)
+    tuning: TuningConfig = field(default_factory=TuningConfig)
 
 
 def load_config(path: str | Path | None = None) -> PairsConfig:

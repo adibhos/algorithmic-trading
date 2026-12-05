@@ -74,9 +74,10 @@ def test_null_draws_the_same_number_of_pairs_from_the_candidates():
     assert hl.between(CFG.formation.min_half_life, CFG.formation.max_half_life).all()
 
 
-def test_formation_window_is_capped_at_12_months():
+def test_formation_window_is_capped_at_15_months():
     FormationConfig(lookback_sessions=252)
-    with pytest.raises(ValueError, match="12 months"):
+    FormationConfig(lookback_sessions=315)          # D-36 (v2)
+    with pytest.raises(ValueError, match="15 months"):
         FormationConfig(lookback_sessions=504)
 
 
