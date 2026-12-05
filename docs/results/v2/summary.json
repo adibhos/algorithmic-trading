@@ -1,14 +1,14 @@
 {
-  "full_sharpe": 0.11956210499531592,
+  "full_sharpe": -0.07179234357501629,
   "bootstrap_sharpe_90": [
-    -0.21094027081147157,
-    0.5031322339113649
+    -0.37876023996858277,
+    0.33890731258205337
   ],
   "null_runs": 30,
-  "null_p": 0.5483870967741935,
-  "null_p_2012_2019": 0.0967741935483871,
-  "null_p_2020_plus": 0.8064516129032258,
-  "null_median_sharpe": 0.16554746981412358,
+  "null_p": 0.8064516129032258,
+  "null_p_2012_2019": 0.12903225806451613,
+  "null_p_2020_plus": 0.967741935483871,
+  "null_median_sharpe": 0.09074273505760835,
   "criteria": {
     "sharpe_above_0.5": false,
     "bootstrap_90_above_0": false,
@@ -39,6 +39,6 @@
     },
     "median_pool": 199.5
   },
-  "runtime_s": 917,
+  "runtime_s": 622,
   "note": "2020+ was the v1 holdout and has been seen; it is not a fresh test."
 }
