@@ -214,4 +214,8 @@ class PairsStrategy(Strategy):
             funnel = {str(r.stage).split()[0]: int(r.count) for r in f.funnel.itertuples()}
             ids = sorted("/".join(sorted((r.y, r.x))) for r in f.selected.itertuples())
             rows.append({"as_of": f.as_of, **funnel, "selected": len(f.selected), "pairs": ";".join(ids)})
-        return pd.DataFrame(rows)
+        out = pd.DataFrame(rows)
+        if self.tunings and len(out):                # v2: the month's CV choice next to its funnel
+            tl = self.tuning_log().add_prefix("cv_").rename(columns={"cv_as_of": "as_of"})
+            out = out.merge(tl, on="as_of", how="left")
+        return out

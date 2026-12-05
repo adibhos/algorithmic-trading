@@ -92,7 +92,9 @@ def _pairs_factory(cfg: PairsConfig):
 
 
 def _set_cache(path: str | None, _job) -> None:
+    from statarb.strategies.pairs import tuning
     formation_mod.set_formation_cache(path)
+    tuning.set_tuning_cache(None if path is None else Path(path).parent / "tuning")
 
 
 def _synthetic(spec, seed: int):
